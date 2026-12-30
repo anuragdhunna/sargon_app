@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
@@ -155,58 +156,64 @@ class _LoginScreenState extends State<LoginScreen> {
                             },
                           ),
 
-                          const SizedBox(height: 32),
-                          const Divider(),
-                          const SizedBox(height: 16),
+                          if (kDebugMode ||
+                              const bool.fromEnvironment(
+                                'ENABLE_DEMO_LOGIN',
+                                defaultValue: false,
+                              )) ...[
+                            const SizedBox(height: 32),
+                            const Divider(),
+                            const SizedBox(height: 16),
 
-                          // Quick Login Section (Development)
-                          Text(
-                            'Quick Login (Dev Mode)',
-                            textAlign: TextAlign.center,
-                            style: AppDesign.labelLarge.copyWith(
-                              color: AppDesign.neutral500,
+                            // Quick Login Section (Development / Showcase)
+                            Text(
+                              'Quick Login (Dev Mode)',
+                              textAlign: TextAlign.center,
+                              style: AppDesign.labelLarge.copyWith(
+                                color: AppDesign.neutral500,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Password: 111111',
-                            textAlign: TextAlign.center,
-                            style: AppDesign.bodySmall.copyWith(
-                              color: AppDesign.neutral400,
+                            const SizedBox(height: 12),
+                            Text(
+                              'Password: 111111',
+                              textAlign: TextAlign.center,
+                              style: AppDesign.bodySmall.copyWith(
+                                color: AppDesign.neutral400,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _QuickLoginChip(
-                                role: UserRole.owner,
-                                color: Colors.red,
-                              ),
-                              _QuickLoginChip(
-                                role: UserRole.manager,
-                                color: Colors.deepPurple,
-                              ),
-                              _QuickLoginChip(
-                                role: UserRole.frontDesk,
-                                color: Colors.blue,
-                              ),
-                              _QuickLoginChip(
-                                role: UserRole.chef,
-                                color: Colors.orange,
-                              ),
-                              _QuickLoginChip(
-                                role: UserRole.waiter,
-                                color: Colors.green,
-                              ),
-                              _QuickLoginChip(
-                                role: UserRole.housekeeping,
-                                color: Colors.teal,
-                              ),
-                            ],
-                          ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _QuickLoginChip(
+                                  role: UserRole.owner,
+                                  color: Colors.red,
+                                ),
+                                _QuickLoginChip(
+                                  role: UserRole.manager,
+                                  color: Colors.deepPurple,
+                                ),
+                                _QuickLoginChip(
+                                  role: UserRole.frontDesk,
+                                  color: Colors.blue,
+                                ),
+                                _QuickLoginChip(
+                                  role: UserRole.chef,
+                                  color: Colors.orange,
+                                ),
+                                _QuickLoginChip(
+                                  role: UserRole.waiter,
+                                  color: Colors.green,
+                                ),
+                                _QuickLoginChip(
+                                  role: UserRole.housekeeping,
+                                  color: Colors.teal,
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -536,13 +536,15 @@ class _BillingScreenState extends State<BillingScreen> {
     final scRule = _includeServiceCharge && state.serviceChargeRules.isNotEmpty
         ? state.serviceChargeRules.first
         : null;
+    final hotelId = context.hotelId;
+    final billingCubit = context.read<BillingCubit>();
 
     try {
-      final billId = await context.read<BillingCubit>().createBill(
-        hotelId: context.hotelId,
+      final billId = await billingCubit.createBill(
+        hotelId: hotelId,
         tableId: widget.tableId,
         orders: widget.orders,
-        taxRuleId: taxRule?.id ?? 'gst_5',
+        taxRuleId: taxRule?.id ?? '',
         serviceChargeRuleId: scRule?.id,
         manualDiscounts: _appliedOffers,
         customerId: _selectedCustomer?.id,
@@ -551,11 +553,11 @@ class _BillingScreenState extends State<BillingScreen> {
 
       // If payment method selected, settle it
       if (_selectedPaymentMethod != null) {
-        await context.read<BillingCubit>().addPayment(
+        await billingCubit.addPayment(
           billId: billId,
           amount: summary.grandTotal,
           method: _selectedPaymentMethod!,
-          hotelId: context.hotelId,
+          hotelId: hotelId,
           roomId: widget.orders
               .firstWhere(
                 (o) => o.roomId != null,

@@ -30,8 +30,11 @@ extension DatabaseAudit on DatabaseService {
         });
   }
 
-  /// Save an audit log
+  /// Save an audit log to root `audit_logs` (matches `firestore.rules`).
+  /// Ensures `hotelId` is always present for `belongsToHotel` rule checks.
   Future<void> saveAuditLog(AuditLog log) async {
-    await _auditLogsRef().doc(log.id).set(log.toJson());
+    final data = log.toJson();
+    data['hotelId'] = log.hotelId;
+    await _auditLogsRef().doc(log.id).set(data);
   }
 }

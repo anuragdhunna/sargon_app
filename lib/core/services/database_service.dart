@@ -96,6 +96,10 @@ class DatabaseService implements IBillingDatabase {
   @override
   Future<void> saveFolio(RoomFolio folio) =>
       DatabaseBilling(this).saveFolio(folio);
+  /// Get all orders for a hotel (one-time)
+  Future<List<Order>> getOrders(String hotelId) =>
+      DatabaseOrders(this).getOrders(hotelId);
+
   @override
   Future<List<Order>> getOrdersByIds(String hotelId, List<String> orderIds) =>
       DatabaseOrders(this).getOrdersByIds(hotelId, orderIds);

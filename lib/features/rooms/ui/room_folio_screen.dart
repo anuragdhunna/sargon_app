@@ -35,9 +35,13 @@ class RoomFolioScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.print, color: AppDesign.primaryStart),
             onPressed: () {
-              // Get current state from StreamBuilder result if possible
-              // For simplicity, we'll re-fetch or use context if needed.
-              // But we'll add the UI button here.
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Folio export coming soon — use Print Consolidated Folio below.',
+                  ),
+                ),
+              );
             },
             tooltip: 'Print Folio',
           ),
@@ -345,11 +349,6 @@ class _BillItemCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ExpansionTile(
-        onExpansionChanged: (expanded) {
-          if (expanded) {
-            _redirectToOrderHistory(context);
-          }
-        },
         leading: IconButton(
           icon: const Icon(Icons.receipt_long, color: AppDesign.primaryStart),
           onPressed: () => _redirectToOrderHistory(context),
@@ -413,6 +412,15 @@ class _BillItemCard extends StatelessWidget {
                   value: '₹${bill.remainingBalance}',
                   color: Colors.red,
                   bold: true,
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => _redirectToOrderHistory(context),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('View Linked Orders'),
+                  ),
                 ),
               ],
             ),

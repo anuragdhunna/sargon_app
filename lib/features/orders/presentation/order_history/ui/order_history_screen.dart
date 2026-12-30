@@ -159,7 +159,11 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     }
 
     if (orderState is OrderLoaded) {
-      final orders = historyState.filteredOrders;
+      final orders = widget.initialBookingId != null
+          ? historyState.filteredOrders
+                .where((o) => o.bookingId == widget.initialBookingId)
+                .toList()
+          : historyState.filteredOrders;
 
       if (orders.isEmpty) {
         return Center(
@@ -340,9 +344,9 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   void _printBill(BuildContext context, Order order) {
     final billingState = context.read<BillingCubit>().state;
     if (billingState is BillingLoaded) {
-      final bill = billingState.bills.firstWhere(
-        (b) => b.orderIds.contains(order.id),
-        orElse: () => null as dynamic,
+      final bill = billingState.bills.cast<Bill?>().firstWhere(
+        (b) => b!.orderIds.contains(order.id),
+        orElse: () => null,
       );
       PdfService.generateOrderBill(order, bill);
     } else {

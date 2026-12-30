@@ -122,6 +122,13 @@ class OrderCubit extends Cubit<OrderState> {
     );
 
     final orderToSave = order.copyWith(items: processedItems);
+    final autoFiredItems = <OrderItem>[];
+    for (var i = 0; i < order.items.length; i++) {
+      if (order.items[i].kdsStatus == KdsStatus.pending &&
+          processedItems[i].kdsStatus == KdsStatus.fired) {
+        autoFiredItems.add(processedItems[i]);
+      }
+    }
 
     if (currentState is OrderLoaded) {
       // Find an active order to merge into (any order that is not served or cancelled)
@@ -169,18 +176,32 @@ class OrderCubit extends Cubit<OrderState> {
         TableStatus.occupied,
       );
     }
+
+    if (autoFiredItems.isNotEmpty) {
+      await _stockManagerService.deductStockForItems(
+        orderToSave.hotelId,
+        autoFiredItems,
+      );
+    }
   }
 
   /// Fire a specific course to the KDS
-  Future<void> fireCourse(String orderId, CourseType course) async {
+  Future<void> fireCourse(String orderId, CourseType course) =>
+      fireCourses(orderId, {course});
+
+  /// Atomically fire one or more courses to the KDS in a single write
+  Future<void> fireCourses(String orderId, Set<CourseType> courses) async {
     final currentState = state;
-    if (currentState is! OrderLoaded) return;
+    if (currentState is! OrderLoaded || courses.isEmpty) return;
 
     final order = currentState.orders.firstWhere((o) => o.id == orderId);
     final firedAt = DateTime.now();
+    final itemsToDeduct = <OrderItem>[];
 
     final updatedItems = order.items.map((item) {
-      if (item.course == course && item.kdsStatus == KdsStatus.pending) {
+      if (courses.contains(item.course) &&
+          item.kdsStatus == KdsStatus.pending) {
+        itemsToDeduct.add(item);
         return item.copyWith(
           kdsStatus: KdsStatus.fired,
           firedAt: Optional(firedAt),
@@ -189,21 +210,20 @@ class OrderCubit extends Cubit<OrderState> {
       return item;
     }).toList();
 
+    if (itemsToDeduct.isEmpty) return;
+
     await _databaseService.saveOrder(
-      order.copyWith(items: updatedItems, status: OrderStatus.cooking),
+      order.copyWith(
+        items: updatedItems,
+        status: OrderStatus.cooking,
+        updatedAt: firedAt,
+      ),
     );
 
-    // Deduct stock for fired items
-    final itemsToDeduct = order.items.where((item) {
-      return item.course == course && item.kdsStatus == KdsStatus.pending;
-    }).toList();
-
-    if (itemsToDeduct.isNotEmpty) {
-      await _stockManagerService.deductStockForItems(
-        order.hotelId,
-        itemsToDeduct,
-      );
-    }
+    await _stockManagerService.deductStockForItems(
+      order.hotelId,
+      itemsToDeduct,
+    );
   }
 
   /// Update individual item status in KDS
@@ -211,43 +231,27 @@ class OrderCubit extends Cubit<OrderState> {
     String orderId,
     String itemId,
     KdsStatus newStatus,
+  ) => batchUpdateItemKdsStatus(orderId, [itemId], newStatus);
+
+  /// Atomically update multiple item statuses in KDS in a single write
+  Future<void> batchUpdateItemKdsStatus(
+    String orderId,
+    List<String> itemIds,
+    KdsStatus newStatus,
   ) async {
     final currentState = state;
-    if (currentState is! OrderLoaded) return;
+    if (currentState is! OrderLoaded || itemIds.isEmpty) return;
 
+    final idSet = itemIds.toSet();
     final order = currentState.orders.firstWhere((o) => o.id == orderId);
     final updatedItems = order.items.map((item) {
-      if (item.id == itemId) {
+      if (idSet.contains(item.id)) {
         return item.copyWith(kdsStatus: newStatus);
       }
       return item;
     }).toList();
 
-    // Determine overall order status
-    OrderStatus newOrderStatus = order.status;
-
-    bool allServed = updatedItems.every(
-      (i) =>
-          i.kdsStatus == KdsStatus.served || i.kdsStatus == KdsStatus.cancelled,
-    );
-    bool allReady = updatedItems.every(
-      (i) =>
-          i.kdsStatus == KdsStatus.ready ||
-          i.kdsStatus == KdsStatus.served ||
-          i.kdsStatus == KdsStatus.cancelled,
-    );
-    bool anyPreparing = updatedItems.any(
-      (i) =>
-          i.kdsStatus == KdsStatus.preparing || i.kdsStatus == KdsStatus.fired,
-    );
-
-    if (allServed) {
-      newOrderStatus = OrderStatus.served;
-    } else if (allReady) {
-      newOrderStatus = OrderStatus.ready;
-    } else if (anyPreparing) {
-      newOrderStatus = OrderStatus.cooking;
-    }
+    final newOrderStatus = _deriveOrderStatus(updatedItems, order.status);
 
     await _databaseService.saveOrder(
       order.copyWith(
@@ -256,6 +260,31 @@ class OrderCubit extends Cubit<OrderState> {
         updatedAt: DateTime.now(),
       ),
     );
+  }
+
+  OrderStatus _deriveOrderStatus(
+    List<OrderItem> updatedItems,
+    OrderStatus fallback,
+  ) {
+    final allServed = updatedItems.every(
+      (i) =>
+          i.kdsStatus == KdsStatus.served || i.kdsStatus == KdsStatus.cancelled,
+    );
+    final allReady = updatedItems.every(
+      (i) =>
+          i.kdsStatus == KdsStatus.ready ||
+          i.kdsStatus == KdsStatus.served ||
+          i.kdsStatus == KdsStatus.cancelled,
+    );
+    final anyPreparing = updatedItems.any(
+      (i) =>
+          i.kdsStatus == KdsStatus.preparing || i.kdsStatus == KdsStatus.fired,
+    );
+
+    if (allServed) return OrderStatus.served;
+    if (allReady) return OrderStatus.ready;
+    if (anyPreparing) return OrderStatus.cooking;
+    return fallback;
   }
 
   Future<void> updateStatus(String orderId, OrderStatus newStatus) async {
@@ -349,12 +378,15 @@ class OrderCubit extends Cubit<OrderState> {
 
     final order = currentState.orders.firstWhere((o) => o.id == orderId);
 
-    // Revert stock for the item being removed
+    // Revert stock only if the item was actually fired/deducted
     try {
       final removedItem = order.items.firstWhere((item) => item.id == itemId);
-      await _stockManagerService.revertStockForItems(order.hotelId, [
-        removedItem,
-      ]);
+      if (removedItem.kdsStatus != KdsStatus.pending &&
+          removedItem.kdsStatus != KdsStatus.cancelled) {
+        await _stockManagerService.revertStockForItems(order.hotelId, [
+          removedItem,
+        ]);
+      }
     } catch (_) {
       // Item might not exist or be found, ignore
     }

@@ -14,6 +14,7 @@ import 'package:hotel_manager/features/auth/ui/otp_screen.dart';
 import 'package:hotel_manager/features/checklists/ui/checklist_list_screen.dart';
 import 'package:hotel_manager/features/checklists/ui/create_checklist_screen.dart';
 import 'package:hotel_manager/features/dashboard/ui/dashboard_screen.dart';
+import 'package:hotel_manager/features/dashboard/ui/super_admin_dashboard_screen.dart';
 import 'package:hotel_manager/features/incidents/ui/incident_management_screen.dart';
 import 'package:hotel_manager/features/inventory/stock/presentation/inventory_screen.dart';
 import 'package:hotel_manager/features/orders/presentation/kitchen/ui/kitchen_screen.dart';
@@ -61,7 +62,8 @@ class AuthNotifier extends ChangeNotifier {
       if (lastState.runtimeType != state.runtimeType ||
           (state is AuthVerified &&
               lastState is AuthVerified &&
-              state.role != lastState.role)) {
+              (state.role != lastState.role ||
+                  state.hotelId != lastState.hotelId))) {
         debugPrint('🔄 AuthNotifier: State changed to ${state.runtimeType}');
         _lastState = state;
         notifyListeners();
@@ -90,11 +92,16 @@ GoRouter createRouter(AuthCubit authCubit) {
       // Check if user is authenticated
       final isAuthenticated = authState is AuthVerified;
       final isLoginRoute = location == '/login' || location == '/otp';
+      final isPublicRoute =
+          isLoginRoute ||
+          location == '/customer/menu' ||
+          location == '/customer/cart' ||
+          location == '/customer/order-confirmation';
 
       debugPrint('🚀 Router Redirect: $location (Auth: $isAuthenticated)');
 
       // Redirect to login if not authenticated and trying to access protected route
-      if (!isAuthenticated && !isLoginRoute) {
+      if (!isAuthenticated && !isPublicRoute) {
         debugPrint('↪️ Redirecting to login: Unauthorized');
         return LoginScreen.routeName;
       }
@@ -107,7 +114,7 @@ GoRouter createRouter(AuthCubit authCubit) {
       }
 
       // Check role-based access
-      if (authState is AuthVerified && !isLoginRoute) {
+      if (authState is AuthVerified && !isPublicRoute) {
         final route = location.split('?').first; // Remove query params
 
         if (!RoleGuard.canAccess(authState.role, route)) {
@@ -147,6 +154,10 @@ GoRouter createRouter(AuthCubit authCubit) {
             builder: (context, state) => const DashboardScreen(),
           ),
           GoRoute(
+            path: SuperAdminDashboardScreen.routeName,
+            builder: (context, state) => const SuperAdminDashboardScreen(),
+          ),
+          GoRoute(
             path: UserManagementScreen.routeName,
             builder: (context, state) => const UserManagementScreen(),
           ),
@@ -161,7 +172,10 @@ GoRouter createRouter(AuthCubit authCubit) {
           GoRoute(
             path: EditOwnerScreen.routeName,
             builder: (context, state) {
-              final owner = state.extra as User;
+              final owner = state.extra;
+              if (owner is! User) {
+                return const OwnerManagementScreen();
+              }
               return EditOwnerScreen(owner: owner);
             },
           ),
@@ -224,15 +238,15 @@ GoRouter createRouter(AuthCubit authCubit) {
             builder: (context, state) => const AttendanceScreen(),
             routes: [
               GoRoute(
-                path: AttendanceReportsScreen.routeName,
+                path: 'reports',
                 builder: (context, state) => const AttendanceReportsScreen(),
               ),
               GoRoute(
-                path: LiveAttendanceDashboard.routeName,
+                path: 'live',
                 builder: (context, state) => const LiveAttendanceDashboard(),
               ),
               GoRoute(
-                path: AttendanceCalendarScreen.routeName,
+                path: 'calendar',
                 builder: (context, state) => const AttendanceCalendarScreen(),
               ),
             ],
@@ -248,7 +262,10 @@ GoRouter createRouter(AuthCubit authCubit) {
           GoRoute(
             path: '/folio/:bookingId',
             builder: (context, state) {
-              final bookingId = state.pathParameters['bookingId']!;
+              final bookingId = state.pathParameters['bookingId'];
+              if (bookingId == null || bookingId.isEmpty) {
+                return const RoomsScreen();
+              }
               return RoomFolioScreen(bookingId: bookingId);
             },
           ),
@@ -259,9 +276,14 @@ GoRouter createRouter(AuthCubit authCubit) {
           GoRoute(
             path: BillingScreen.routeName,
             builder: (context, state) {
-              final tableId = state.uri.queryParameters['tableId']!;
+              final tableId = state.uri.queryParameters['tableId'];
+              if (tableId == null || tableId.isEmpty) {
+                return const TableDashboardScreen();
+              }
               final tableNumber = state.uri.queryParameters['tableNumber'];
-              final orders = state.extra as List<Order>;
+              final orders = state.extra is List<Order>
+                  ? state.extra as List<Order>
+                  : const <Order>[];
               return BillingScreen(
                 tableId: tableId,
                 tableNumber: tableNumber,
@@ -291,18 +313,31 @@ GoRouter createRouter(AuthCubit authCubit) {
             routes: [
               GoRoute(
                 path: 'create',
-                builder: (context, state) =>
-                    EventCreationScreen(event: state.extra as PrivateEvent?),
+                builder: (context, state) => EventCreationScreen(
+                  event: state.extra is PrivateEvent
+                      ? state.extra as PrivateEvent
+                      : null,
+                ),
               ),
               GoRoute(
                 path: 'details',
-                builder: (context, state) =>
-                    EventDetailsScreen(event: state.extra as PrivateEvent),
+                builder: (context, state) {
+                  final event = state.extra;
+                  if (event is! PrivateEvent) {
+                    return const EventListScreen();
+                  }
+                  return EventDetailsScreen(event: event);
+                },
               ),
               GoRoute(
                 path: 'billing',
-                builder: (context, state) =>
-                    EventBillingScreen(event: state.extra as PrivateEvent),
+                builder: (context, state) {
+                  final event = state.extra;
+                  if (event is! PrivateEvent) {
+                    return const EventListScreen();
+                  }
+                  return EventBillingScreen(event: event);
+                },
               ),
               GoRoute(
                 path: 'reports',

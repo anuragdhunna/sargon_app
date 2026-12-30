@@ -104,26 +104,34 @@ class _PaymentDialogState extends State<PaymentDialog> {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<PaymentMethod>(
-              initialValue: _selectedMethod,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                filled: true,
-                fillColor: AppDesign.neutral50,
-              ),
-              items: PaymentMethod.values
-                  .map(
-                    (m) => DropdownMenuItem(
-                      value: m,
-                      child: Text(m.displayName.toUpperCase()),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedMethod = val);
-              },
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: const [
+                PaymentMethod.cash,
+                PaymentMethod.upi,
+                PaymentMethod.card,
+                PaymentMethod.billToRoom,
+              ].map((m) {
+                final isSelected = _selectedMethod == m;
+                return ChoiceChip(
+                  label: Text(m.displayName),
+                  selected: isSelected,
+                  onSelected: (selected) {
+                    if (!selected) return;
+                    setState(() => _selectedMethod = m);
+                    if (m == PaymentMethod.billToRoom) {
+                      final roomCubit = context.read<RoomCubit>();
+                      if (roomCubit.state is RoomInitial) {
+                        final authState = context.read<AuthCubit>().state;
+                        if (authState is AuthVerified) {
+                          roomCubit.loadRooms(authState.hotelId);
+                        }
+                      }
+                    }
+                  },
+                );
+              }).toList(),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -179,59 +187,44 @@ class _PaymentDialogState extends State<PaymentDialog> {
                           hintText: 'Select Room',
                         ),
                         items: occupiedRooms.map((r) {
-                          try {
-                            // booking may not exist for a room; guard with try/catch
-                            Booking? booking0;
-                            try {
-                              booking0 = roomState.allBookings.firstWhere(
-                                (b) =>
-                                    b.roomId == r.id &&
-                                    b.status == BookingStatus.checkedIn,
+                          final booking0 =
+                              roomState.allBookings
+                                  .cast<Booking?>()
+                                  .firstWhere(
+                                    (b) =>
+                                        b?.roomId == r.id &&
+                                        b?.status == BookingStatus.checkedIn,
+                                    orElse: () => null,
+                                  ) ??
+                              roomState.allBookings.cast<Booking?>().firstWhere(
+                                (b) => b?.roomId == r.id,
+                                orElse: () => null,
                               );
-                            } catch (_) {
-                              try {
-                                booking0 = roomState.allBookings.firstWhere(
-                                  (b) => b.roomId == r.id,
-                                );
-                              } catch (_) {
-                                booking0 = null;
-                              }
-                            }
 
-                            return DropdownMenuItem(
-                              value: r.id,
-                              child: Text(
-                                'Room ${r.roomNumber} - ${booking0?.guestName ?? 'Unknown'}',
-                              ),
-                            );
-                          } catch (e, st) {
-                            debugPrint(
-                              'PaymentDialog item build error for room ${r.id}: $e\n$st',
-                            );
-                            return DropdownMenuItem(
-                              value: r.id,
-                              child: Text('Room ${r.roomNumber} - Unknown'),
-                            );
-                          }
+                          return DropdownMenuItem(
+                            value: r.id,
+                            child: Text(
+                              'Room ${r.roomNumber} - ${booking0?.guestName ?? 'Unknown'}',
+                            ),
+                          );
                         }).toList(),
                         onChanged: (val) {
                           if (val != null) {
-                            Booking? booking;
-                            try {
-                              booking = roomState.allBookings.firstWhere(
-                                (b) =>
-                                    b.roomId == val &&
-                                    b.status == BookingStatus.checkedIn,
-                              );
-                            } catch (_) {
-                              try {
-                                booking = roomState.allBookings.firstWhere(
-                                  (b) => b.roomId == val,
-                                );
-                              } catch (_) {
-                                booking = null;
-                              }
-                            }
+                            final booking =
+                                roomState.allBookings
+                                    .cast<Booking?>()
+                                    .firstWhere(
+                                      (b) =>
+                                          b?.roomId == val &&
+                                          b?.status == BookingStatus.checkedIn,
+                                      orElse: () => null,
+                                    ) ??
+                                roomState.allBookings
+                                    .cast<Booking?>()
+                                    .firstWhere(
+                                      (b) => b?.roomId == val,
+                                      orElse: () => null,
+                                    );
 
                             setState(() {
                               _selectedRoomId = val;
@@ -241,7 +234,77 @@ class _PaymentDialogState extends State<PaymentDialog> {
                         },
                       );
                     }
-                    return const CircularProgressIndicator();
+                    if (roomState is RoomLoading) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 8),
+                            Text('Loading occupied rooms...'),
+                          ],
+                        ),
+                      );
+                    }
+                    if (roomState is RoomError) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Could not load rooms: ${roomState.message}',
+                                style: const TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                final authState = context
+                                    .read<AuthCubit>()
+                                    .state;
+                                if (authState is AuthVerified) {
+                                  context.read<RoomCubit>().loadRooms(
+                                    authState.hotelId,
+                                  );
+                                }
+                              },
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Rooms not loaded yet.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              final authState = context.read<AuthCubit>().state;
+                              if (authState is AuthVerified) {
+                                context.read<RoomCubit>().loadRooms(
+                                  authState.hotelId,
+                                );
+                              }
+                            },
+                            child: const Text('Load Rooms'),
+                          ),
+                        ],
+                      ),
+                    );
                   } catch (e, st) {
                     // Log and show a friendly error instead of red crash screen
                     debugPrint('PaymentDialog room builder error: $e\n$st');

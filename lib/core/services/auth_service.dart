@@ -168,8 +168,8 @@ class AuthService {
     if (emailLower.contains('housekeeping')) return UserRole.housekeeping;
     if (emailLower.contains('maintenance')) return UserRole.maintenance;
     if (emailLower.contains('security')) return UserRole.security;
-    // Default to owner for manually created accounts
-    return UserRole.owner;
+    // Default to least-privileged staff role for unknown accounts
+    return UserRole.staff;
   }
 
   /// Get current user profile from database

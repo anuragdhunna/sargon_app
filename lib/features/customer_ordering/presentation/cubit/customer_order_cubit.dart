@@ -5,12 +5,14 @@ import 'package:hotel_manager/core/services/database_service.dart';
 import 'package:hotel_manager/features/settings/data/repositories/settings_repository.dart';
 import 'package:hotel_manager/features/offers/domain/repositories/offer_repository.dart';
 import 'package:hotel_manager/features/offers/logic/happy_hour_service.dart';
+import 'package:hotel_manager/features/inventory/logic/stock_manager_service.dart';
 import 'customer_order_state.dart';
 
 class CustomerOrderCubit extends Cubit<CustomerOrderState> {
   final SettingsRepository _settingsRepository;
   final DatabaseService _databaseService;
   final OfferRepository _offerRepository;
+  final StockManagerService? _stockManagerService;
   StreamSubscription? _menuSubscription;
   List<HappyHour> _happyHours = [];
   StreamSubscription? _hhSubscription;
@@ -19,11 +21,13 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
     required SettingsRepository settingsRepository,
     required DatabaseService databaseService,
     required OfferRepository offerRepository,
+    StockManagerService? stockManagerService,
     required String hotelId,
     String? initialTableId,
   }) : _settingsRepository = settingsRepository,
        _databaseService = databaseService,
        _offerRepository = offerRepository,
+       _stockManagerService = stockManagerService,
        super(CustomerOrderState(
          hotelId: hotelId,
          selectedTableId: initialTableId,
@@ -161,7 +165,31 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
     emit(state.copyWith(status: CustomerOrderStatus.submitting));
 
     try {
+      String tableNumber = state.selectedTableId ?? 'Walk-in';
+      final tableId = state.selectedTableId ?? 'walk_in';
+
+      if (state.selectedTableId != null) {
+        final tables = await _databaseService.getTables(state.hotelId);
+        final matchingTables = tables.where(
+          (t) => t.id == state.selectedTableId,
+        );
+        if (matchingTables.isNotEmpty) {
+          final table = matchingTables.first;
+          if (table.status == TableStatus.billed ||
+              table.status == TableStatus.cleaning) {
+            emit(state.copyWith(
+              status: CustomerOrderStatus.error,
+              errorMessage:
+                  'Table ${table.tableCode} is currently ${table.status.displayName.toLowerCase()} and cannot accept new orders.',
+            ));
+            return;
+          }
+          tableNumber = table.tableCode;
+        }
+      }
+
       // Process items: apply happy hour and auto-fire starters/drinks
+      final autoFiredItems = <OrderItem>[];
       final processedItems = await Future.wait(
         state.cart.map((item) async {
           var updatedItem = item;
@@ -190,57 +218,88 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
               kdsStatus: KdsStatus.fired,
               firedAt: Optional(DateTime.now()),
             );
+            autoFiredItems.add(updatedItem);
           }
 
           return updatedItem;
         }),
       );
 
-      // Create the order with generated ID if empty
-      final orderId = 'order_${DateTime.now().millisecondsSinceEpoch}';
-      final order = Order(
-        id: orderId,
-        hotelId: state.hotelId,
-        tableId: state.selectedTableId ?? 'walk_in', // TODO: Handle walk-in/table-less orders
-        tableNumber: state.selectedTableId ?? 'Walk-in',
-        items: processedItems,
-        status: OrderStatus.pending,
-        openedAt: DateTime.now(),
-        paxCount: state.paxCount,
-        priority: OrderPriority.normal,
-        orderNotes: null, // TODO: Add overall order notes from UI
-        waiterName: null, // Customer order, no waiter
-        bookingId: null,
-        roomId: null,
-        guestName: null,
-        customerId: null,
-        phone: null,
-        paymentMethod: null,
-        paymentStatus: PaymentStatus.pending,
-        appliedOfferId: null,
-        appliedOfferName: null,
-        createdBy: 'customer', // TODO: Possibly use a customer ID or device ID
-        createdOn: DateTime.now(),
-        updatedBy: 'customer',
-        updatedOn: DateTime.now(),
-        isDeleted: false,
-      );
-
-      // Save the order (this will generate an ID)
-      await _databaseService.saveOrder(order);
-
-      // Update table status to occupied if a table is selected
+      // Merge into an existing pending order for the same table if one exists
+      Order? existingOrder;
       if (state.selectedTableId != null) {
-        await _databaseService.updateTableStatus(
+        final orders = await _databaseService.getOrders(state.hotelId);
+        final matchingOrders = orders.where(
+          (o) =>
+              o.tableId == tableId &&
+              o.paymentStatus == PaymentStatus.pending &&
+              o.status != OrderStatus.cancelled,
+        );
+        if (matchingOrders.isNotEmpty) {
+          existingOrder = matchingOrders.first;
+        }
+      }
+
+      late final String placedOrderId;
+      if (existingOrder != null) {
+        placedOrderId = existingOrder.id;
+        final mergedOrder = existingOrder.copyWith(
+          items: [...existingOrder.items, ...processedItems],
+          status: OrderStatus.cooking,
+          updatedAt: DateTime.now(),
+        );
+        await _databaseService.saveOrder(mergedOrder);
+      } else {
+        placedOrderId = 'order_${DateTime.now().millisecondsSinceEpoch}';
+        final order = Order(
+          id: placedOrderId,
+          hotelId: state.hotelId,
+          tableId: tableId,
+          tableNumber: tableNumber,
+          items: processedItems,
+          status: OrderStatus.pending,
+          openedAt: DateTime.now(),
+          paxCount: state.paxCount,
+          priority: OrderPriority.normal,
+          orderNotes: null,
+          waiterName: null,
+          bookingId: null,
+          roomId: null,
+          guestName: null,
+          customerId: null,
+          phone: null,
+          paymentMethod: null,
+          paymentStatus: PaymentStatus.pending,
+          appliedOfferId: null,
+          appliedOfferName: null,
+          createdBy: 'customer',
+          createdOn: DateTime.now(),
+          updatedBy: 'customer',
+          updatedOn: DateTime.now(),
+          isDeleted: false,
+        );
+
+        await _databaseService.saveOrder(order);
+
+        if (state.selectedTableId != null) {
+          await _databaseService.updateTableStatus(
+            state.hotelId,
+            state.selectedTableId!,
+            TableStatus.occupied,
+          );
+        }
+      }
+
+      if (autoFiredItems.isNotEmpty && _stockManagerService != null) {
+        await _stockManagerService.deductStockForItems(
           state.hotelId,
-          state.selectedTableId!,
-          TableStatus.occupied,
+          autoFiredItems,
         );
       }
 
       emit(state.copyWith(
         status: CustomerOrderStatus.success,
-        placedOrderId: orderId,
+        placedOrderId: placedOrderId,
       ));
     } catch (e) {
       emit(state.copyWith(

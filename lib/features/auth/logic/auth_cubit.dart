@@ -106,6 +106,11 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Bootstrap essential data (Rules, Tables, etc.) if they don't exist
   void _bootstrapDatabaseData(User user) async {
+    const enableSeed = bool.fromEnvironment('ENABLE_SEED', defaultValue: false);
+    if (!kDebugMode && !enableSeed) {
+      return;
+    }
+
     final databaseService = DatabaseService();
     // Verify we have a real Firebase user before attempting to bootstrap
     if (_authService?.currentFirebaseUser == null) {

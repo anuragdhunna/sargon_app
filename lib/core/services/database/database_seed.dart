@@ -1,614 +1,654 @@
 part of '../database_service.dart';
 
-/// Seeds demo data for a new hotel tenant when collections are empty.
+/// Idempotent demo data seeder for showcase / dev environments.
+/// Every document uses a deterministic ID, `SetOptions(merge: true)`, and
+/// `isSeed: true` so it can be re-run safely and wiped before go-live.
 extension DatabaseSeed on DatabaseService {
-  Future<bool> _isCollectionEmpty(CollectionReference ref) async {
-    final snapshot = await ref.limit(1).get();
-    return snapshot.docs.isEmpty;
+  Future<void> _put(DocumentReference ref, Map<String, dynamic> data) =>
+      ref.set({...data, 'isSeed': true}, SetOptions(merge: true));
+
+  Future<void> _putAll(
+    CollectionReference col,
+    List<BaseEntity> items,
+  ) async {
+    for (final item in items) {
+      await _put(col.doc(item.id), item.toJson());
+    }
   }
 
-  /// Bootstrap all entity collections with demo data if empty.
+  /// Seed all root and tenant collections with deterministic demo data.
   Future<void> initializeDummyData(String hotelId) async {
     try {
-      debugPrint('🌱 Seeding dummy data for hotel $hotelId...');
+      debugPrint('🌱 Seeding demo data for hotel $hotelId...');
+      final now = DateTime.now();
 
-      await initializeBillingDefaults(hotelId);
-      await initializeDummySettings(hotelId);
-      await initializeDummyTables(hotelId);
-      await initializeDummyRooms(hotelId);
-      await initializeDummyMenu(hotelId);
-      await initializeDummyInventory(hotelId);
-      await initializeDummyCustomers(hotelId);
-      await initializeDummyLoyalty(hotelId);
-      await initializeDummyOffers(hotelId);
-      await initializeDummyChecklists(hotelId);
-      await initializeDummyIncidents(hotelId);
-      await initializeDummyEvents(hotelId);
-      await initializeDummyBookings(hotelId);
-      await initializeDummyOrders(hotelId);
-      await initializeDummyAuditLogs(hotelId);
+      await _seedHotelAndSettings(hotelId, now);
+      await _seedBillingRules(hotelId, now);
+      await _seedStaffUsers(hotelId, now);
+      await _seedTablesAndRooms(hotelId, now);
+      final menu = await _seedMenu(hotelId, now);
+      await _seedInventoryAndProcurement(hotelId, now);
+      await _seedCrmLoyaltyAndOffers(hotelId, now);
+      await _seedBookingsOrdersAndBilling(hotelId, now, menu);
+      await _seedOperations(hotelId, now);
+      await _seedEvents(hotelId, now);
+      await _seedAuditLogs(hotelId, now);
 
-      debugPrint('✅ Dummy data seeding complete');
+      debugPrint('✅ Demo data seeding complete for $hotelId');
     } catch (e) {
-      debugPrint('❌ Error seeding dummy data: $e');
+      debugPrint('❌ Error seeding demo data: $e');
+      rethrow;
     }
   }
 
-  Future<void> initializeDummySettings(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('settings');
-    if (!await _isCollectionEmpty(ref)) return;
+  Future<void> _seedHotelAndSettings(String hotelId, DateTime now) async {
+    final hotel = Hotel(
+      id: hotelId,
+      hotelId: hotelId,
+      name: 'Sargon Grand Hotel & Kitchen',
+      address: '42 Connaught Place, New Delhi 110001',
+      phoneNumber: '+911140001234',
+      email: 'reservations@sargongrand.in',
+      website: 'https://sargongrand.in',
+      taxId: '07AABCS1429B1Z5',
+      ownerIds: const ['seed_user_owner'],
+      status: 'active',
+      enabledFeatures: const [
+        'restaurant',
+        'kds',
+        'rooms',
+        'events',
+        'inventory',
+        'loyalty',
+        'offers',
+      ],
+      createdBy: 'system',
+      createdOn: now,
+    );
+    await _put(_hotelDoc(hotelId), hotel.toJson());
 
-    await updateAppSettings(
-      AppSettings(id: 'config', hotelId: hotelId, requiresPOApproval: true),
+    final settings = AppSettings(
+      id: 'config',
+      hotelId: hotelId,
+      requiresPOApproval: true,
+      createdBy: 'system',
+      createdOn: now,
+    );
+    await _put(
+      _hotelDoc(hotelId).collection('settings').doc(settings.id),
+      settings.toJson(),
     );
   }
 
-  Future<void> initializeDummyTables(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('tables');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    final tables = [
-      TableEntity(
-        hotelId: hotelId,
-        id: 't1',
-        name: 'Window Table 1',
-        tableCode: 'T1',
-        maxCapacity: 4,
-        status: TableStatus.available,
-      ),
-      TableEntity(
-        hotelId: hotelId,
-        id: 't2',
-        name: 'Window Table 2',
-        tableCode: 'T2',
-        maxCapacity: 4,
-        status: TableStatus.occupied,
-      ),
-      TableEntity(
-        hotelId: hotelId,
-        id: 't3',
-        name: 'Center Table 3',
-        tableCode: 'T3',
-        maxCapacity: 6,
-        status: TableStatus.reserved,
-      ),
-      TableEntity(
-        hotelId: hotelId,
-        id: 'b1',
-        name: 'Bar Counter 1',
-        tableCode: 'B1',
-        maxCapacity: 1,
-        status: TableStatus.available,
-        isBarTable: true,
-      ),
+  Future<void> _seedBillingRules(String hotelId, DateTime now) async {
+    final taxRules = <TaxRule>[
+      TaxRule(id: 'gst_5', hotelId: hotelId, name: 'GST 5% (F&B)', cgstPercent: 2.5, sgstPercent: 2.5, createdOn: now),
+      TaxRule(id: 'gst_12', hotelId: hotelId, name: 'GST 12% (Rooms)', cgstPercent: 6.0, sgstPercent: 6.0, createdOn: now),
+      TaxRule(id: 'gst_18', hotelId: hotelId, name: 'GST 18% (Events)', cgstPercent: 9.0, sgstPercent: 9.0, createdOn: now),
     ];
+    await _putAll(_hotelDoc(hotelId).collection('taxRules'), taxRules);
 
-    for (final table in tables) {
-      await saveTable(table);
-    }
+    final scRule = ServiceChargeRule(
+      id: 'sc_10',
+      hotelId: hotelId,
+      name: 'Service Charge 10%',
+      percent: 10.0,
+      isOptional: true,
+      createdOn: now,
+    );
+    await _put(
+      _hotelDoc(hotelId).collection('serviceChargeRules').doc(scRule.id),
+      scRule.toJson(),
+    );
   }
 
-  Future<void> initializeDummyRooms(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('rooms');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    final rooms = [
-      Room(
-        id: 'r101',
-        hotelId: hotelId,
-        roomNumber: '101',
-        type: RoomType.single,
-        status: RoomStatus.available,
-        pricePerNight: 2500,
-        floor: 1,
-        capacity: 1,
-        amenities: const ['WiFi', 'AC', 'TV'],
-      ),
-      Room(
-        id: 'r102',
-        hotelId: hotelId,
-        roomNumber: '102',
-        type: RoomType.double,
-        status: RoomStatus.occupied,
-        pricePerNight: 3500,
-        floor: 1,
-        capacity: 2,
-        amenities: const ['WiFi', 'AC', 'TV', 'Mini Bar'],
-      ),
-      Room(
-        id: 'r201',
-        hotelId: hotelId,
-        roomNumber: '201',
-        type: RoomType.suite,
-        status: RoomStatus.available,
-        pricePerNight: 7500,
-        floor: 2,
-        capacity: 4,
-        amenities: const ['WiFi', 'AC', 'TV', 'Mini Bar', 'Jacuzzi'],
-      ),
+  Future<void> _seedStaffUsers(String hotelId, DateTime now) async {
+    final users = <User>[
+      User(id: 'seed_user_owner', hotelId: hotelId, hotelIds: [hotelId], email: 'owner@sargon.com', name: 'Vikram Singhania', phoneNumber: '+919810000001', role: UserRole.owner, monthlySalary: 150000, createdOn: now),
+      User(id: 'seed_user_manager', hotelId: hotelId, hotelIds: [hotelId], email: 'manager@sargon.com', name: 'Ananya Verma', phoneNumber: '+919810000002', role: UserRole.manager, monthlySalary: 75000, createdOn: now),
+      User(id: 'seed_user_frontDesk', hotelId: hotelId, hotelIds: [hotelId], email: 'frontdesk@sargon.com', name: 'Riya Kapoor', phoneNumber: '+919810000003', role: UserRole.frontDesk, monthlySalary: 35000, createdOn: now),
+      User(id: 'seed_user_chef', hotelId: hotelId, hotelIds: [hotelId], email: 'chef@sargon.com', name: 'Arjun Malhotra', phoneNumber: '+919810000004', role: UserRole.chef, monthlySalary: 68000, createdOn: now),
+      User(id: 'seed_user_waiter_1', hotelId: hotelId, hotelIds: [hotelId], email: 'waiter@sargon.com', name: 'Karan Mehta', phoneNumber: '+919810000005', role: UserRole.waiter, paymentType: PaymentType.dailyWage, dailyWage: 750, createdOn: now),
+      User(id: 'seed_user_waiter_2', hotelId: hotelId, hotelIds: [hotelId], email: 'waiter2@sargon.com', name: 'Deepak Nair', phoneNumber: '+919810000006', role: UserRole.waiter, paymentType: PaymentType.dailyWage, dailyWage: 700, createdOn: now),
+      User(id: 'seed_user_housekeeping_1', hotelId: hotelId, hotelIds: [hotelId], email: 'housekeeping@sargon.com', name: 'Sunita Devi', phoneNumber: '+919810000007', role: UserRole.housekeeping, paymentType: PaymentType.dailyWage, dailyWage: 650, createdOn: now),
+      User(id: 'seed_user_housekeeping_2', hotelId: hotelId, hotelIds: [hotelId], email: 'housekeeping2@sargon.com', name: 'Meena Kumari', phoneNumber: '+919810000008', role: UserRole.housekeeping, paymentType: PaymentType.dailyWage, dailyWage: 650, createdOn: now),
+      User(id: 'seed_user_maintenance', hotelId: hotelId, hotelIds: [hotelId], email: 'maintenance@sargon.com', name: 'Ramesh Yadav', phoneNumber: '+919810000009', role: UserRole.maintenance, monthlySalary: 28000, createdOn: now),
+      User(id: 'seed_user_security', hotelId: hotelId, hotelIds: [hotelId], email: 'security@sargon.com', name: 'Suresh Thakur', phoneNumber: '+919810000010', role: UserRole.security, monthlySalary: 24000, createdOn: now),
+      User(id: 'seed_user_staff', hotelId: hotelId, hotelIds: [hotelId], email: 'staff@sargon.com', name: 'Pooja Joshi', phoneNumber: '+919810000011', role: UserRole.staff, monthlySalary: 22000, createdOn: now),
     ];
-
-    for (final room in rooms) {
-      await saveRoom(room);
-    }
+    await _putAll(firestore.collection('users'), users);
   }
 
-  Future<void> initializeDummyMenu(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('menu_items');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    final items = [
-      MenuItem(
-        id: 'm1',
-        hotelId: hotelId,
-        name: 'Paneer Tikka',
-        description: 'Grilled cottage cheese with spices',
-        price: 320,
-        category: MenuCategory.starter,
-        imageUrl: '',
-        dietaryType: DietaryType.veg,
-        preparationTimeMinutes: 20,
-      ),
-      MenuItem(
-        id: 'm2',
-        hotelId: hotelId,
-        name: 'Butter Chicken',
-        description: 'Creamy tomato-based chicken curry',
-        price: 450,
-        category: MenuCategory.mainCourse,
-        imageUrl: '',
-        dietaryType: DietaryType.nonVeg,
-        preparationTimeMinutes: 25,
-      ),
-      MenuItem(
-        id: 'm3',
-        hotelId: hotelId,
-        name: 'Gulab Jamun',
-        description: 'Sweet milk dumplings in syrup',
-        price: 120,
-        category: MenuCategory.dessert,
-        imageUrl: '',
-        dietaryType: DietaryType.veg,
-        preparationTimeMinutes: 5,
-      ),
-      MenuItem(
-        id: 'm4',
-        hotelId: hotelId,
-        name: 'Fresh Lime Soda',
-        description: 'Refreshing lime drink',
-        price: 80,
-        category: MenuCategory.drink,
-        imageUrl: '',
-        dietaryType: DietaryType.veg,
-        preparationTimeMinutes: 5,
-      ),
-      MenuItem(
-        id: 'm5',
-        hotelId: hotelId,
-        name: 'Kingfisher Beer',
-        description: '330ml bottled beer',
-        price: 200,
-        category: MenuCategory.alcohol,
-        imageUrl: '',
-        dietaryType: DietaryType.veg,
-        preparationTimeMinutes: 2,
-      ),
+  Future<void> _seedTablesAndRooms(String hotelId, DateTime now) async {
+    final tables = <TableEntity>[
+      TableEntity(id: 'seed_t1', hotelId: hotelId, name: 'Indoor Window 1', tableCode: 'T1', maxCapacity: 4, joinableTableIds: const ['seed_t2'], status: TableStatus.occupied, createdOn: now),
+      TableEntity(id: 'seed_t2', hotelId: hotelId, name: 'Indoor Window 2', tableCode: 'T2', maxCapacity: 4, joinableTableIds: const ['seed_t1', 'seed_t3'], status: TableStatus.occupied, createdOn: now),
+      TableEntity(id: 'seed_t3', hotelId: hotelId, name: 'Indoor Center 3', tableCode: 'T3', maxCapacity: 6, joinableTableIds: const ['seed_t2'], status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_t4', hotelId: hotelId, name: 'Indoor Booth 4', tableCode: 'T4', maxCapacity: 4, status: TableStatus.billed, createdOn: now),
+      TableEntity(id: 'seed_t5', hotelId: hotelId, name: 'Indoor Couple 5', tableCode: 'T5', maxCapacity: 2, status: TableStatus.cleaning, createdOn: now),
+      TableEntity(id: 'seed_o1', hotelId: hotelId, name: 'Outdoor Patio 1', tableCode: 'O1', maxCapacity: 4, joinableTableIds: const ['seed_o2'], status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_o2', hotelId: hotelId, name: 'Outdoor Patio 2', tableCode: 'O2', maxCapacity: 4, joinableTableIds: const ['seed_o1'], status: TableStatus.reserved, createdOn: now),
+      TableEntity(id: 'seed_o3', hotelId: hotelId, name: 'Garden Deck 3', tableCode: 'O3', maxCapacity: 6, status: TableStatus.occupied, createdOn: now),
+      TableEntity(id: 'seed_b1', hotelId: hotelId, name: 'Bar Counter 1', tableCode: 'B1', maxCapacity: 2, isBarTable: true, status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_b2', hotelId: hotelId, name: 'Bar High-Top 2', tableCode: 'B2', maxCapacity: 4, isBarTable: true, status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_p1', hotelId: hotelId, name: 'Private Dining A', tableCode: 'P1', maxCapacity: 10, joinableTableIds: const ['seed_p2'], status: TableStatus.reserved, createdOn: now),
+      TableEntity(id: 'seed_p2', hotelId: hotelId, name: 'Private Dining B', tableCode: 'P2', maxCapacity: 12, joinableTableIds: const ['seed_p1'], status: TableStatus.available, createdOn: now),
     ];
+    await _putAll(_hotelDoc(hotelId).collection('tables'), tables);
 
-    for (final item in items) {
-      await saveMenuItem(item);
-    }
-  }
-
-  Future<void> initializeDummyInventory(String hotelId) async {
-    final inventoryRef = _hotelDoc(hotelId).collection('inventory');
-    if (await _isCollectionEmpty(inventoryRef)) {
-      final items = [
-        InventoryItem(
-          id: 'inv1',
-          hotelId: hotelId,
-          name: 'Chicken Breast',
-          category: ItemCategory.food,
-          quantity: 25,
-          minQuantity: 10,
-          unit: UnitType.kg,
-          pricePerUnit: 280,
-        ),
-        InventoryItem(
-          id: 'inv2',
-          hotelId: hotelId,
-          name: 'Paneer',
-          category: ItemCategory.food,
-          quantity: 8,
-          minQuantity: 10,
-          unit: UnitType.kg,
-          pricePerUnit: 320,
-        ),
-        InventoryItem(
-          id: 'inv3',
-          hotelId: hotelId,
-          name: 'Cooking Oil',
-          category: ItemCategory.food,
-          quantity: 40,
-          minQuantity: 15,
-          unit: UnitType.liters,
-          pricePerUnit: 150,
-        ),
-        InventoryItem(
-          id: 'inv4',
-          hotelId: hotelId,
-          name: 'Towels',
-          category: ItemCategory.housekeeping,
-          quantity: 100,
-          minQuantity: 30,
-          unit: UnitType.pieces,
-          pricePerUnit: 120,
-        ),
-      ];
-
-      for (final item in items) {
-        await saveInventoryItem(item);
-      }
-    }
-
-    final vendorsRef = _hotelDoc(hotelId).collection('vendors');
-    if (await _isCollectionEmpty(vendorsRef)) {
-      final vendors = [
-        Vendor(
-          id: 'v1',
-          hotelId: hotelId,
-          name: 'Fresh Farms Supplies',
-          category: VendorCategory.vegetables,
-          contactPerson: 'Rajesh Kumar',
-          phoneNumber: '+919876543210',
-          email: 'rajesh@freshfarms.com',
-          paymentTerms: PaymentTerms.net15,
-          isPreferred: true,
-        ),
-        Vendor(
-          id: 'v2',
-          hotelId: hotelId,
-          name: 'Metro Beverages',
-          category: VendorCategory.beverages,
-          contactPerson: 'Priya Sharma',
-          phoneNumber: '+919876543211',
-          paymentTerms: PaymentTerms.net30,
-        ),
-      ];
-
-      for (final vendor in vendors) {
-        await DatabaseInventory(this).saveVendor(vendor);
-      }
-    }
-  }
-
-  Future<void> initializeDummyCustomers(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('customers');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    final customers = [
-      Customer(
-        id: 'c1',
-        hotelId: hotelId,
-        name: 'Amit Patel',
-        phone: '+919988776655',
-        email: 'amit@example.com',
-        totalBookings: 3,
-        totalSpent: 15000,
-        loyaltyInfo: const LoyaltyInfo(tierId: 'tier_silver', totalPoints: 500),
-      ),
-      Customer(
-        id: 'c2',
-        hotelId: hotelId,
-        name: 'Sneha Reddy',
-        phone: '+919877665544',
-        email: 'sneha@example.com',
-        totalBookings: 1,
-        totalSpent: 4500,
-        loyaltyInfo: const LoyaltyInfo(tierId: 'tier_bronze', totalPoints: 120),
-      ),
+    final rooms = <Room>[
+      Room(id: 'seed_r101', hotelId: hotelId, roomNumber: '101', type: RoomType.single, status: RoomStatus.available, pricePerNight: 2800, floor: 1, capacity: 1, amenities: const ['WiFi', 'AC', 'TV'], createdOn: now),
+      Room(id: 'seed_r102', hotelId: hotelId, roomNumber: '102', type: RoomType.double, status: RoomStatus.occupied, pricePerNight: 4200, floor: 1, capacity: 2, amenities: const ['WiFi', 'AC', 'TV', 'Mini Bar'], createdOn: now),
+      Room(id: 'seed_r103', hotelId: hotelId, roomNumber: '103', type: RoomType.double, status: RoomStatus.cleaning, pricePerNight: 4200, floor: 1, capacity: 2, amenities: const ['WiFi', 'AC', 'TV'], createdOn: now),
+      Room(id: 'seed_r201', hotelId: hotelId, roomNumber: '201', type: RoomType.deluxe, status: RoomStatus.occupied, pricePerNight: 5800, floor: 2, capacity: 3, amenities: const ['WiFi', 'AC', 'Smart TV', 'Mini Bar', 'Balcony'], createdOn: now),
+      Room(id: 'seed_r202', hotelId: hotelId, roomNumber: '202', type: RoomType.deluxe, status: RoomStatus.reserved, pricePerNight: 5800, floor: 2, capacity: 3, amenities: const ['WiFi', 'AC', 'Smart TV', 'Mini Bar'], createdOn: now),
+      Room(id: 'seed_r203', hotelId: hotelId, roomNumber: '203', type: RoomType.single, status: RoomStatus.maintenance, pricePerNight: 2800, floor: 2, capacity: 1, amenities: const ['WiFi', 'AC', 'TV'], createdOn: now),
+      Room(id: 'seed_r301', hotelId: hotelId, roomNumber: '301', type: RoomType.suite, status: RoomStatus.available, pricePerNight: 9500, floor: 3, capacity: 4, amenities: const ['WiFi', 'AC', 'Smart TV', 'Mini Bar', 'Jacuzzi', 'Lounge'], createdOn: now),
+      Room(id: 'seed_r302', hotelId: hotelId, roomNumber: '302', type: RoomType.suite, status: RoomStatus.available, pricePerNight: 11000, floor: 3, capacity: 4, amenities: const ['WiFi', 'AC', 'Smart TV', 'Mini Bar', 'Jacuzzi', 'Butler'], createdOn: now),
     ];
-
-    for (final customer in customers) {
-      await saveCustomer(customer);
-    }
+    await _putAll(_hotelDoc(hotelId).collection('rooms'), rooms);
   }
 
-  Future<void> initializeDummyLoyalty(String hotelId) async {
-    final tiersRef = _hotelDoc(hotelId).collection('loyalty_tiers');
-    if (await _isCollectionEmpty(tiersRef)) {
-      final tiers = [
-        LoyaltyTier(
-          id: 'tier_bronze',
-          hotelId: hotelId,
-          name: 'Bronze',
-          minSpend: 0,
-          earnMultiplier: 1.0,
-          benefits: const ['Birthday discount 5%'],
-        ),
-        LoyaltyTier(
-          id: 'tier_silver',
-          hotelId: hotelId,
-          name: 'Silver',
-          minSpend: 10000,
-          earnMultiplier: 1.5,
-          benefits: const ['Free dessert', 'Priority seating'],
-        ),
-        LoyaltyTier(
-          id: 'tier_gold',
-          hotelId: hotelId,
-          name: 'Gold',
-          minSpend: 50000,
-          earnMultiplier: 2.0,
-          benefits: const ['Room upgrade', 'Complimentary breakfast'],
-        ),
-      ];
-
-      for (final tier in tiers) {
-        await saveLoyaltyTier(tier);
-      }
-    }
-
-    final rulesRef = _hotelDoc(hotelId).collection('point_rules');
-    if (await _isCollectionEmpty(rulesRef)) {
-      await savePointRule(
-        PointRule(
-          id: 'pr_bill',
-          hotelId: hotelId,
-          earnType: PointEarnType.billAmount,
-          earnValue: 1,
-          minBillAmount: 500,
-        ),
-      );
-    }
+  Future<List<MenuItem>> _seedMenu(String hotelId, DateTime now) async {
+    final items = <MenuItem>[
+      // Starters (5)
+      MenuItem(id: 'seed_m01', hotelId: hotelId, name: 'Paneer Tikka', description: 'Char-grilled cottage cheese in spiced yogurt', price: 340, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 18, createdOn: now),
+      MenuItem(id: 'seed_m02', hotelId: hotelId, name: 'Chicken Malai Kebab', description: 'Creamy grilled chicken skewers with mint chutney', price: 420, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 20, createdOn: now),
+      MenuItem(id: 'seed_m03', hotelId: hotelId, name: 'Crispy Corn Salt & Pepper', description: 'Wok-tossed sweet corn with scallions and chilli', price: 280, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 12, createdOn: now),
+      MenuItem(id: 'seed_m04', hotelId: hotelId, name: 'Amritsari Fish Fry', description: 'Carom-seeded crispy fish fillets', price: 480, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 18, createdOn: now),
+      MenuItem(id: 'seed_m05', hotelId: hotelId, name: 'Masala Egg Bruschetta', description: 'Spiced scrambled egg on sourdough toast', price: 260, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.eggiterian, preparationTimeMinutes: 10, createdOn: now),
+      // Main Course (7)
+      MenuItem(id: 'seed_m06', hotelId: hotelId, name: 'Butter Chicken', description: 'Tandoori chicken simmered in rich tomato makhani', price: 490, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 25, createdOn: now),
+      MenuItem(id: 'seed_m07', hotelId: hotelId, name: 'Dal Makhani', description: 'Slow-cooked black lentils finished with cream', price: 360, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 15, createdOn: now),
+      MenuItem(id: 'seed_m08', hotelId: hotelId, name: 'Paneer Lababdar', description: 'Cottage cheese cubes in velvety onion-tomato gravy', price: 390, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 20, createdOn: now),
+      MenuItem(id: 'seed_m09', hotelId: hotelId, name: 'Mutton Rogan Josh', description: 'Kashmiri braised lamb curry with aromatic spices', price: 620, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 30, createdOn: now),
+      MenuItem(id: 'seed_m10', hotelId: hotelId, name: 'Hyderabadi Veg Biryani', description: 'Saffron basmati rice layered with vegetables', price: 380, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 22, createdOn: now),
+      MenuItem(id: 'seed_m11', hotelId: hotelId, name: 'Chicken Dum Biryani', description: 'Fragrant slow-cooked chicken and basmati rice', price: 460, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 25, createdOn: now),
+      MenuItem(id: 'seed_m12', hotelId: hotelId, name: 'Garlic Butter Naan', description: 'Tandoor-baked leavened flatbread with garlic butter', price: 95, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 8, createdOn: now),
+      // Desserts (4)
+      MenuItem(id: 'seed_m13', hotelId: hotelId, name: 'Gulab Jamun', description: 'Warm milk dumplings in cardamom rose syrup', price: 180, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
+      MenuItem(id: 'seed_m14', hotelId: hotelId, name: 'Rasmalai', description: 'Saffron milk-soaked paneer medallions', price: 220, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      MenuItem(id: 'seed_m15', hotelId: hotelId, name: 'Warm Chocolate Brownie', description: 'Fudgy walnut brownie with vanilla gelato', price: 280, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.eggiterian, preparationTimeMinutes: 10, createdOn: now),
+      MenuItem(id: 'seed_m16', hotelId: hotelId, name: 'Mango Kulfi', description: 'Traditional Alphonso mango frozen dessert', price: 200, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+      // Drinks (4)
+      MenuItem(id: 'seed_m17', hotelId: hotelId, name: 'Fresh Lime Soda', description: 'Chilled sweet, salted, or mixed lime soda', price: 110, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+      MenuItem(id: 'seed_m18', hotelId: hotelId, name: 'Masala Chai', description: 'Spiced Assam tea brewed with ginger and cardamom', price: 90, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
+      MenuItem(id: 'seed_m19', hotelId: hotelId, name: 'Virgin Mojito', description: 'Muddled fresh mint, lime, and sparkling soda', price: 190, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      MenuItem(id: 'seed_m20', hotelId: hotelId, name: 'Cold Coffee', description: 'Creamy iced espresso blended with milk', price: 210, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      // Alcohol (4)
+      MenuItem(id: 'seed_m21', hotelId: hotelId, name: 'Kingfisher Ultra', description: '330ml chilled lager bottle', price: 260, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
+      MenuItem(id: 'seed_m22', hotelId: hotelId, name: 'Old Fashioned', description: 'Bourbon stirred with bitters and orange peel', price: 540, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      MenuItem(id: 'seed_m23', hotelId: hotelId, name: 'Sula Shiraz Red Wine', description: '150ml glass of Indian reserve red wine', price: 480, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
+      MenuItem(id: 'seed_m24', hotelId: hotelId, name: 'Hendrick\'s Gin & Tonic', description: 'Cucumber-infused gin with botanical tonic', price: 620, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('menu_items'), items);
+    return items;
   }
 
-  Future<void> initializeDummyOffers(String hotelId) async {
-    final offersRef = _hotelDoc(hotelId).collection('offers');
-    if (await _isCollectionEmpty(offersRef)) {
-      await saveOffer(
-        Offer(
-          id: 'offer_welcome',
-          hotelId: hotelId,
-          name: 'Welcome 10% Off',
-          offerType: OfferType.bill,
-          discountType: DiscountType.percent,
-          discountValue: 10,
-          minBillAmount: 500,
-          maxDiscountAmount: 200,
-          description: 'First visit discount for new guests',
-        ),
-      );
-    }
+  Future<void> _seedInventoryAndProcurement(String hotelId, DateTime now) async {
+    final vendors = <Vendor>[
+      Vendor(id: 'seed_v1', hotelId: hotelId, name: 'Fresh Farms Produce', category: VendorCategory.vegetables, contactPerson: 'Rajesh Kumar', phoneNumber: '+919876500101', email: 'rajesh@freshfarms.in', paymentTerms: PaymentTerms.net15, isPreferred: true, gstNumber: '07AABCF1234A1Z1', createdOn: now),
+      Vendor(id: 'seed_v2', hotelId: hotelId, name: 'Capital Dairy Co.', category: VendorCategory.dairy, contactPerson: 'Neha Gupta', phoneNumber: '+919876500102', email: 'orders@capitaldairy.in', paymentTerms: PaymentTerms.net7, isPreferred: true, gstNumber: '07AABCC5678B1Z2', createdOn: now),
+      Vendor(id: 'seed_v3', hotelId: hotelId, name: 'Metro Beverages', category: VendorCategory.beverages, contactPerson: 'Priya Sharma', phoneNumber: '+919876500103', email: 'sales@metrobev.in', paymentTerms: PaymentTerms.net30, createdOn: now),
+      Vendor(id: 'seed_v4', hotelId: hotelId, name: 'Apex Hospitality Supplies', category: VendorCategory.housekeeping, contactPerson: 'Sandeep Jain', phoneNumber: '+919876500104', email: 'b2b@apexsupplies.in', paymentTerms: PaymentTerms.net30, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('vendors'), vendors);
 
-    final happyHoursRef = _hotelDoc(hotelId).collection('happy_hours');
-    if (await _isCollectionEmpty(happyHoursRef)) {
-      await DatabaseOffers(this).saveHappyHour(
-        HappyHour(
-          id: 'hh_evening',
-          hotelId: hotelId,
-          name: 'Evening Happy Hour',
-          applicableDays: const [
-            'Monday',
-            'Tuesday',
-            'Wednesday',
-            'Thursday',
-            'Friday',
-          ],
-          startTime: '17:00',
-          endTime: '19:00',
-          applicableCategoryIds: const ['alcohol'],
-          discountType: DiscountType.percent,
-          discountValue: 20,
-        ),
-      );
-    }
-  }
+    // 16 items; 4 intentionally below minQuantity (low-stock alerts)
+    final inventory = <InventoryItem>[
+      InventoryItem(id: 'seed_inv01', hotelId: hotelId, name: 'Chicken Breast', category: ItemCategory.food, quantity: 28, minQuantity: 10, unit: UnitType.kg, pricePerUnit: 290, vendorId: 'seed_v1', lastRestockedAt: now.subtract(const Duration(days: 2)), createdOn: now),
+      InventoryItem(id: 'seed_inv02', hotelId: hotelId, name: 'Paneer', category: ItemCategory.food, quantity: 6, minQuantity: 12, unit: UnitType.kg, pricePerUnit: 340, vendorId: 'seed_v2', lastRestockedAt: now.subtract(const Duration(days: 5)), createdOn: now), // LOW
+      InventoryItem(id: 'seed_inv03', hotelId: hotelId, name: 'Basmati Rice', category: ItemCategory.food, quantity: 65, minQuantity: 20, unit: UnitType.kg, pricePerUnit: 115, vendorId: 'seed_v1', createdOn: now),
+      InventoryItem(id: 'seed_inv04', hotelId: hotelId, name: 'Cooking Oil', category: ItemCategory.food, quantity: 38, minQuantity: 15, unit: UnitType.liters, pricePerUnit: 155, vendorId: 'seed_v1', createdOn: now),
+      InventoryItem(id: 'seed_inv05', hotelId: hotelId, name: 'Fresh Cream', category: ItemCategory.food, quantity: 4, minQuantity: 10, unit: UnitType.liters, pricePerUnit: 240, vendorId: 'seed_v2', createdOn: now), // LOW
+      InventoryItem(id: 'seed_inv06', hotelId: hotelId, name: 'Butter', category: ItemCategory.food, quantity: 14, minQuantity: 6, unit: UnitType.kg, pricePerUnit: 520, vendorId: 'seed_v2', createdOn: now),
+      InventoryItem(id: 'seed_inv07', hotelId: hotelId, name: 'Tomatoes', category: ItemCategory.food, quantity: 22, minQuantity: 10, unit: UnitType.kg, pricePerUnit: 45, vendorId: 'seed_v1', createdOn: now),
+      InventoryItem(id: 'seed_inv08', hotelId: hotelId, name: 'Onions', category: ItemCategory.food, quantity: 35, minQuantity: 15, unit: UnitType.kg, pricePerUnit: 38, vendorId: 'seed_v1', createdOn: now),
+      InventoryItem(id: 'seed_inv09', hotelId: hotelId, name: 'Kingfisher Ultra Cases', category: ItemCategory.beverage, quantity: 48, minQuantity: 24, unit: UnitType.bottles, pricePerUnit: 110, vendorId: 'seed_v3', createdOn: now),
+      InventoryItem(id: 'seed_inv10', hotelId: hotelId, name: 'Tonic Water', category: ItemCategory.beverage, quantity: 10, minQuantity: 24, unit: UnitType.bottles, pricePerUnit: 55, vendorId: 'seed_v3', createdOn: now), // LOW
+      InventoryItem(id: 'seed_inv11', hotelId: hotelId, name: 'Sula Shiraz Bottles', category: ItemCategory.beverage, quantity: 18, minQuantity: 8, unit: UnitType.bottles, pricePerUnit: 780, vendorId: 'seed_v3', createdOn: now),
+      InventoryItem(id: 'seed_inv12', hotelId: hotelId, name: 'Espresso Beans', category: ItemCategory.beverage, quantity: 8, minQuantity: 3, unit: UnitType.kg, pricePerUnit: 950, vendorId: 'seed_v3', createdOn: now),
+      InventoryItem(id: 'seed_inv13', hotelId: hotelId, name: 'Bath Towels', category: ItemCategory.housekeeping, quantity: 96, minQuantity: 30, unit: UnitType.pieces, pricePerUnit: 180, vendorId: 'seed_v4', createdOn: now),
+      InventoryItem(id: 'seed_inv14', hotelId: hotelId, name: 'Guest Amenity Kits', category: ItemCategory.housekeeping, quantity: 14, minQuantity: 40, unit: UnitType.packs, pricePerUnit: 95, vendorId: 'seed_v4', createdOn: now), // LOW
+      InventoryItem(id: 'seed_inv15', hotelId: hotelId, name: 'Surface Disinfectant', category: ItemCategory.housekeeping, quantity: 25, minQuantity: 10, unit: UnitType.liters, pricePerUnit: 140, vendorId: 'seed_v4', createdOn: now),
+      InventoryItem(id: 'seed_inv16', hotelId: hotelId, name: 'LED Bulbs 9W', category: ItemCategory.maintenance, quantity: 40, minQuantity: 15, unit: UnitType.pieces, pricePerUnit: 110, vendorId: 'seed_v4', createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('inventory'), inventory);
 
-  Future<void> initializeDummyChecklists(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('checklists');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    final checklists = [
-      Checklist(
-        id: 'cl_opening',
+    final pos = <PurchaseOrder>[
+      PurchaseOrder(
+        id: 'seed_po_1',
         hotelId: hotelId,
-        title: 'Restaurant Opening Checklist',
-        description: 'Daily tasks before opening the restaurant',
-        type: ChecklistType.general,
-        status: ChecklistStatus.pending,
-        assignedRole: UserRole.manager,
-        dueDate: DateTime.now().add(const Duration(hours: 2)),
-        items: const [
-          ChecklistItem(id: '1', task: 'Check kitchen equipment'),
-          ChecklistItem(id: '2', task: 'Verify cash float'),
-          ChecklistItem(id: '3', task: 'Review reservations'),
+        poNumber: 'PO-2026-001',
+        vendorId: 'seed_v2',
+        vendorName: 'Capital Dairy Co.',
+        status: POStatus.pendingApproval,
+        expectedDeliveryDate: now.add(const Duration(days: 2)),
+        notes: 'Urgent paneer & fresh cream restock',
+        taxAmount: 324,
+        lineItems: const [
+          POLineItem(id: 'l1', inventoryItemId: 'seed_inv02', itemName: 'Paneer', unit: UnitType.kg, orderedQuantity: 15, pricePerUnit: 340),
+          POLineItem(id: 'l2', inventoryItemId: 'seed_inv05', itemName: 'Fresh Cream', unit: UnitType.liters, orderedQuantity: 12, pricePerUnit: 240),
         ],
+        createdOn: now.subtract(const Duration(hours: 6)),
       ),
-      Checklist(
-        id: 'cl_hk_floor1',
+      PurchaseOrder(
+        id: 'seed_po_2',
         hotelId: hotelId,
-        title: 'Floor 1 Housekeeping',
-        description: 'Morning room cleaning round',
-        type: ChecklistType.housekeeping,
-        status: ChecklistStatus.inProgress,
-        assignedRole: UserRole.housekeeping,
-        dueDate: DateTime.now().add(const Duration(hours: 4)),
-        items: const [
-          ChecklistItem(id: '1', task: 'Clean Room 101', isCompleted: true),
-          ChecklistItem(id: '2', task: 'Clean Room 102'),
+        poNumber: 'PO-2026-002',
+        vendorId: 'seed_v3',
+        vendorName: 'Metro Beverages',
+        status: POStatus.sent,
+        expectedDeliveryDate: now.add(const Duration(days: 3)),
+        shippingCost: 250,
+        taxAmount: 475,
+        lineItems: const [
+          POLineItem(id: 'l1', inventoryItemId: 'seed_inv10', itemName: 'Tonic Water', unit: UnitType.bottles, orderedQuantity: 48, pricePerUnit: 55),
         ],
+        createdOn: now.subtract(const Duration(days: 2)),
+      ),
+      PurchaseOrder(
+        id: 'seed_po_3',
+        hotelId: hotelId,
+        poNumber: 'PO-2026-003',
+        vendorId: 'seed_v1',
+        vendorName: 'Fresh Farms Produce',
+        status: POStatus.completed,
+        expectedDeliveryDate: now.subtract(const Duration(days: 4)),
+        lineItems: const [
+          POLineItem(id: 'l1', inventoryItemId: 'seed_inv01', itemName: 'Chicken Breast', unit: UnitType.kg, orderedQuantity: 25, receivedQuantity: 25, pricePerUnit: 290),
+          POLineItem(id: 'l2', inventoryItemId: 'seed_inv03', itemName: 'Basmati Rice', unit: UnitType.kg, orderedQuantity: 50, receivedQuantity: 50, pricePerUnit: 115),
+        ],
+        createdOn: now.subtract(const Duration(days: 6)),
       ),
     ];
+    await _putAll(_hotelDoc(hotelId).collection('purchaseOrders'), pos);
 
-    for (final checklist in checklists) {
-      await DatabaseChecklists(this).saveChecklist(checklist);
-    }
-  }
-
-  Future<void> initializeDummyIncidents(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('incidents');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    await saveIncident(
-      Incident(
-        id: 'inc1',
+    final grns = <GoodsReceiptNote>[
+      GoodsReceiptNote(
+        id: 'seed_grn_1',
         hotelId: hotelId,
-        title: 'AC not cooling in Room 102',
-        description: 'Guest reported AC blowing warm air',
-        reportedBy: 'system',
-        reportedByName: 'Front Desk',
-        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-        priority: IncidentPriority.medium,
-        status: IncidentStatus.open,
-        location: 'Room 102',
-        assignedTo: 'maintenance',
-        assignedToName: 'Maintenance Team',
+        grnNumber: 'GRN-2026-001',
+        purchaseOrderId: 'seed_po_3',
+        purchaseOrderNumber: 'PO-2026-003',
+        vendorId: 'seed_v1',
+        vendorName: 'Fresh Farms Produce',
+        receivedAt: now.subtract(const Duration(days: 4)),
+        receivedBy: 'seed_user_manager',
+        receivedByName: 'Ananya Verma',
+        deliveryPersonName: 'Mohan Lal',
+        deliveryPersonPhone: '+919876500999',
+        invoiceNumber: 'FF-INV-8821',
+        lineItems: const [
+          GRNLineItem(id: 'g1', inventoryItemId: 'seed_inv01', itemName: 'Chicken Breast', unit: UnitType.kg, quantityReceived: 25, pricePerUnit: 290),
+          GRNLineItem(id: 'g2', inventoryItemId: 'seed_inv03', itemName: 'Basmati Rice', unit: UnitType.kg, quantityReceived: 50, pricePerUnit: 115),
+        ],
+        createdOn: now.subtract(const Duration(days: 4)),
       ),
-    );
-  }
-
-  Future<void> initializeDummyEvents(String hotelId) async {
-    final featuresRef = _hotelDoc(hotelId).collection('hall_features');
-    if (await _isCollectionEmpty(featuresRef)) {
-      await DatabaseEvents(this).saveHallFeature(
-        HallFeature(
-          id: 'hf_dj',
-          hotelId: hotelId,
-          name: 'DJ Setup',
-          description: 'Professional sound system with DJ',
-          defaultPrice: 15000,
-        ),
-      );
-    }
-
-    final hallsRef = _hotelDoc(hotelId).collection('halls');
-    if (await _isCollectionEmpty(hallsRef)) {
-      await saveHall(
-        Hall(
-          id: 'hall_grand',
-          hotelId: hotelId,
-          name: 'Grand Ballroom',
-          capacity: 200,
-          description: 'Main banquet hall with stage',
-          featureIds: const ['hf_dj'],
-        ),
-      );
-    }
-
-    final eventsRef = _hotelDoc(hotelId).collection('events');
-    if (await _isCollectionEmpty(eventsRef)) {
-      await saveEvent(
-        PrivateEvent(
-          id: 'evt1',
-          hotelId: hotelId,
-          name: 'Sharma Wedding Reception',
-          guestName: 'Rahul Sharma',
-          guestPhone: '+919900112233',
-          date: DateTime.now().add(const Duration(days: 14)),
-          startTime: '18:00',
-          endTime: '23:00',
-          hallIds: const ['hall_grand'],
-          menuItemIds: const ['m2', 'm3', 'm4'],
-          expectedPax: 150,
-          status: EventStatus.confirmed,
-          pricing: const EventPricing(
-            category: PricingCategory.perPax,
-            perPaxRate: 1200,
-          ),
-          advancePayment: 50000,
-        ),
-      );
-    }
-  }
-
-  Future<void> initializeDummyBookings(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('bookings');
-    if (!await _isCollectionEmpty(ref)) return;
-
-    final now = DateTime.now();
-    await saveBooking(
-      Booking(
-        id: 'bk1',
+      GoodsReceiptNote(
+        id: 'seed_grn_2',
         hotelId: hotelId,
-        guestName: 'Amit Patel',
-        guestPhone: '+919988776655',
-        guestEmail: 'amit@example.com',
-        roomId: 'r102',
-        checkIn: now,
-        checkOut: now.add(const Duration(days: 2)),
-        totalAmount: 7000,
-        status: BookingStatus.checkedIn,
-        bookedBy: 'system',
-        customerId: 'c1',
-        numberOfGuests: 2,
-        paidAmount: 3500,
+        grnNumber: 'GRN-2026-002',
+        vendorId: 'seed_v4',
+        vendorName: 'Apex Hospitality Supplies',
+        receivedAt: now.subtract(const Duration(days: 8)),
+        receivedBy: 'seed_user_housekeeping_1',
+        receivedByName: 'Sunita Devi',
+        invoiceNumber: 'APX-4410',
+        notes: 'Direct purchase of housekeeping stock',
+        lineItems: const [
+          GRNLineItem(id: 'g1', inventoryItemId: 'seed_inv13', itemName: 'Bath Towels', unit: UnitType.pieces, quantityReceived: 40, pricePerUnit: 180),
+        ],
+        createdOn: now.subtract(const Duration(days: 8)),
       ),
-    );
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('goodsReceipts'), grns);
   }
 
-  Future<void> initializeDummyOrders(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('orders');
-    if (!await _isCollectionEmpty(ref)) return;
+  Future<void> _seedCrmLoyaltyAndOffers(String hotelId, DateTime now) async {
+    final tiers = <LoyaltyTier>[
+      LoyaltyTier(id: 'seed_tier_bronze', hotelId: hotelId, name: 'Bronze', minSpend: 0, earnMultiplier: 1.0, benefits: const ['5% birthday discount'], createdOn: now),
+      LoyaltyTier(id: 'seed_tier_silver', hotelId: hotelId, name: 'Silver', minSpend: 15000, earnMultiplier: 1.5, benefits: const ['Free dessert', 'Priority seating'], createdOn: now),
+      LoyaltyTier(id: 'seed_tier_gold', hotelId: hotelId, name: 'Gold', minSpend: 50000, earnMultiplier: 2.0, redeemMultiplier: 1.25, benefits: const ['Room upgrade', 'Complimentary breakfast', 'Late checkout'], createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('loyalty_tiers'), tiers);
 
-    await saveOrder(
+    final rules = <PointRule>[
+      PointRule(id: 'seed_pr_bill', hotelId: hotelId, earnType: PointEarnType.billAmount, earnValue: 1, minBillAmount: 500, createdOn: now),
+      PointRule(id: 'seed_pr_alcohol', hotelId: hotelId, earnType: PointEarnType.category, earnValue: 2, applicableCategoryIds: const ['alcohol'], minBillAmount: 1000, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('point_rules'), rules);
+
+    final customers = <Customer>[
+      Customer(id: 'seed_c1', hotelId: hotelId, name: 'Amit Patel', phone: '+919988776601', email: 'amit.patel@example.com', totalBookings: 6, totalSpent: 58400, lastVisit: now, loyaltyInfo: LoyaltyInfo(tierId: 'seed_tier_gold', totalPoints: 2450, availablePoints: 1850, lifetimeSpend: 58400, lastActivityAt: now), createdOn: now),
+      Customer(id: 'seed_c2', hotelId: hotelId, name: 'Sneha Reddy', phone: '+919988776602', email: 'sneha.reddy@example.com', totalBookings: 4, totalSpent: 24600, lastVisit: now.subtract(const Duration(days: 2)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_silver', totalPoints: 980, availablePoints: 780, lifetimeSpend: 24600), createdOn: now),
+      Customer(id: 'seed_c3', hotelId: hotelId, name: 'Rohan Kulkarni', phone: '+919988776603', email: 'rohan.k@example.com', totalBookings: 3, totalSpent: 19200, lastVisit: now.subtract(const Duration(days: 5)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_silver', totalPoints: 640, availablePoints: 640, lifetimeSpend: 19200), createdOn: now),
+      Customer(id: 'seed_c4', hotelId: hotelId, name: 'Kavita Deshmukh', phone: '+919988776604', email: 'kavita.d@example.com', totalBookings: 8, totalSpent: 74500, lastVisit: now.subtract(const Duration(days: 1)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_gold', totalPoints: 3200, availablePoints: 2400, lifetimeSpend: 74500), createdOn: now),
+      Customer(id: 'seed_c5', hotelId: hotelId, name: 'Siddharth Rao', phone: '+919988776605', email: 'sid.rao@example.com', totalBookings: 1, totalSpent: 3400, lastVisit: now.subtract(const Duration(days: 10)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_bronze', totalPoints: 120, availablePoints: 120, lifetimeSpend: 3400), createdOn: now),
+      Customer(id: 'seed_c6', hotelId: hotelId, name: 'Nandini Iyer', phone: '+919988776606', email: 'nandini.i@example.com', totalBookings: 2, totalSpent: 8900, lastVisit: now.subtract(const Duration(days: 7)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_bronze', totalPoints: 290, availablePoints: 290, lifetimeSpend: 8900), createdOn: now),
+      Customer(id: 'seed_c7', hotelId: hotelId, name: 'Harsh Vardhan', phone: '+919988776607', email: 'harsh.v@example.com', totalBookings: 3, totalSpent: 17500, lastVisit: now.subtract(const Duration(days: 4)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_silver', totalPoints: 520, availablePoints: 420, lifetimeSpend: 17500), createdOn: now),
+      Customer(id: 'seed_c8', hotelId: hotelId, name: 'Divya Menon', phone: '+919988776608', email: 'divya.m@example.com', totalBookings: 1, totalSpent: 2150, lastVisit: now.subtract(const Duration(days: 14)), loyaltyInfo: const LoyaltyInfo(tierId: 'seed_tier_bronze', totalPoints: 75, availablePoints: 75, lifetimeSpend: 2150), createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('customers'), customers);
+
+    final offers = <Offer>[
+      Offer(id: 'seed_offer_welcome', hotelId: hotelId, name: 'Welcome 10% Off', offerType: OfferType.bill, discountType: DiscountType.percent, discountValue: 10, minBillAmount: 500, maxDiscountAmount: 250, description: 'First visit discount', createdOn: now),
+      Offer(id: 'seed_offer_starter', hotelId: hotelId, name: 'Flat ₹100 Off Starters', offerType: OfferType.category, discountType: DiscountType.flat, discountValue: 100, applicableCategoryIds: const ['starter'], minBillAmount: 600, description: 'Evening starter combo offer', createdOn: now),
+      Offer(id: 'seed_offer_biryani', hotelId: hotelId, name: 'Biryani Fest 15%', offerType: OfferType.item, discountType: DiscountType.percent, discountValue: 15, applicableItemIds: const ['seed_m10', 'seed_m11'], description: 'Weekend biryani special', createdOn: now),
+      Offer(id: 'seed_offer_promo', hotelId: hotelId, name: 'SARGON200', offerType: OfferType.promo, discountType: DiscountType.flat, discountValue: 200, minBillAmount: 1500, usageLimitPerDay: 50, description: 'Promo code for repeat guests', createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('offers'), offers);
+
+    final happyHours = <HappyHour>[
+      HappyHour(id: 'seed_hh_evening', hotelId: hotelId, name: 'Evening Happy Hour', applicableDays: const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], startTime: '17:00', endTime: '19:30', applicableCategoryIds: const ['alcohol'], discountType: DiscountType.percent, discountValue: 20, createdOn: now),
+      HappyHour(id: 'seed_hh_afternoon', hotelId: hotelId, name: 'Mocktail & Coffee Break', applicableDays: const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], startTime: '14:00', endTime: '16:30', applicableCategoryIds: const ['drink'], discountType: DiscountType.percent, discountValue: 15, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('happy_hours'), happyHours);
+  }
+
+  Future<void> _seedBookingsOrdersAndBilling(
+    String hotelId,
+    DateTime now,
+    List<MenuItem> menu,
+  ) async {
+    MenuItem item(String id) => menu.firstWhere((m) => m.id == id);
+
+    final bookings = <Booking>[
+      Booking(id: 'seed_bk1', hotelId: hotelId, guestName: 'Amit Patel', guestPhone: '+919988776601', guestEmail: 'amit.patel@example.com', roomId: 'seed_r102', checkIn: now.subtract(const Duration(days: 1)), checkOut: now.add(const Duration(days: 2)), totalAmount: 12600, status: BookingStatus.checkedIn, bookedBy: 'seed_user_frontDesk', customerId: 'seed_c1', numberOfGuests: 2, paidAmount: 5000, paymentMethod: PaymentMethod.upi, createdOn: now.subtract(const Duration(days: 2))),
+      Booking(id: 'seed_bk2', hotelId: hotelId, guestName: 'Kavita Deshmukh', guestPhone: '+919988776604', guestEmail: 'kavita.d@example.com', roomId: 'seed_r201', checkIn: now, checkOut: now.add(const Duration(days: 3)), totalAmount: 17400, status: BookingStatus.checkedIn, bookedBy: 'seed_user_frontDesk', customerId: 'seed_c4', numberOfGuests: 2, paidAmount: 10000, paymentMethod: PaymentMethod.card, createdOn: now.subtract(const Duration(days: 3))),
+      Booking(id: 'seed_bk3', hotelId: hotelId, guestName: 'Harsh Vardhan', guestPhone: '+919988776607', roomId: 'seed_r202', checkIn: now.add(const Duration(days: 2)), checkOut: now.add(const Duration(days: 4)), totalAmount: 11600, status: BookingStatus.confirmed, bookedBy: 'seed_user_frontDesk', customerId: 'seed_c7', numberOfGuests: 2, paidAmount: 2000, paymentMethod: PaymentMethod.upi, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('bookings'), bookings);
+
+    final activeOrders = <Order>[
       Order(
-        id: 'ord1',
+        id: 'seed_ord_active_1',
         hotelId: hotelId,
-        tableId: 't2',
+        tableId: 'seed_t1',
+        tableNumber: 'T1',
+        status: OrderStatus.pending,
+        paxCount: 3,
+        waiterName: 'Karan Mehta',
+        guestName: 'Walk-in Guest',
+        openedAt: now.subtract(const Duration(minutes: 8)),
+        createdOn: now.subtract(const Duration(minutes: 8)),
+        items: [
+          OrderItem(id: 'oi_a1_1', menuItemId: 'seed_m01', categoryId: 'starter', name: item('seed_m01').name, price: item('seed_m01').price, quantity: 1, course: CourseType.starters, kdsStatus: KdsStatus.pending, expectedPrepTimeMinutes: 18),
+          OrderItem(id: 'oi_a1_2', menuItemId: 'seed_m19', categoryId: 'drink', name: item('seed_m19').name, price: item('seed_m19').price, quantity: 2, course: CourseType.drinks, kdsStatus: KdsStatus.pending, expectedPrepTimeMinutes: 5),
+        ],
+      ),
+      Order(
+        id: 'seed_ord_active_2',
+        hotelId: hotelId,
+        tableId: 'seed_t2',
         tableNumber: 'T2',
         status: OrderStatus.cooking,
-        paxCount: 2,
-        waiterName: 'Demo Waiter',
-        customerId: 'c1',
-        guestName: 'Amit Patel',
+        priority: OrderPriority.rush,
+        paxCount: 4,
+        waiterName: 'Karan Mehta',
+        customerId: 'seed_c2',
+        guestName: 'Sneha Reddy',
+        orderNotes: 'Rush order — anniversary dinner',
+        openedAt: now.subtract(const Duration(minutes: 28)),
+        createdOn: now.subtract(const Duration(minutes: 28)),
         items: [
-          OrderItem.fromMenuItem(
-            const MenuItem(
-              id: 'm1',
-              hotelId: '',
-              name: 'Paneer Tikka',
-              description: '',
-              price: 320,
-              category: MenuCategory.starter,
-              imageUrl: '',
-            ),
-            quantity: 1,
-            course: CourseType.starters,
-          ),
-          OrderItem.fromMenuItem(
-            const MenuItem(
-              id: 'm2',
-              hotelId: '',
-              name: 'Butter Chicken',
-              description: '',
-              price: 450,
-              category: MenuCategory.mainCourse,
-              imageUrl: '',
-            ),
-            quantity: 2,
-            course: CourseType.mains,
-          ),
+          OrderItem(id: 'oi_a2_1', menuItemId: 'seed_m02', categoryId: 'starter', name: item('seed_m02').name, price: item('seed_m02').price, quantity: 1, course: CourseType.starters, kdsStatus: KdsStatus.served, firedAt: now.subtract(const Duration(minutes: 25)), expectedPrepTimeMinutes: 20),
+          OrderItem(id: 'oi_a2_2', menuItemId: 'seed_m06', categoryId: 'mainCourse', name: item('seed_m06').name, price: item('seed_m06').price, quantity: 2, course: CourseType.mains, kdsStatus: KdsStatus.preparing, firedAt: now.subtract(const Duration(minutes: 18)), expectedPrepTimeMinutes: 25),
+          OrderItem(id: 'oi_a2_3', menuItemId: 'seed_m12', categoryId: 'mainCourse', name: item('seed_m12').name, price: item('seed_m12').price, quantity: 4, course: CourseType.mains, kdsStatus: KdsStatus.fired, firedAt: now.subtract(const Duration(minutes: 6)), expectedPrepTimeMinutes: 8),
         ],
-        openedAt: DateTime.now().subtract(const Duration(minutes: 30)),
       ),
-    );
+      Order(
+        id: 'seed_ord_active_3',
+        hotelId: hotelId,
+        tableId: 'seed_o3',
+        tableNumber: 'O3',
+        status: OrderStatus.ready,
+        priority: OrderPriority.vip,
+        paxCount: 5,
+        waiterName: 'Deepak Nair',
+        customerId: 'seed_c4',
+        guestName: 'Kavita Deshmukh',
+        openedAt: now.subtract(const Duration(minutes: 35)),
+        createdOn: now.subtract(const Duration(minutes: 35)),
+        items: [
+          OrderItem(id: 'oi_a3_1', menuItemId: 'seed_m09', categoryId: 'mainCourse', name: item('seed_m09').name, price: item('seed_m09').price, quantity: 2, course: CourseType.mains, kdsStatus: KdsStatus.ready, firedAt: now.subtract(const Duration(minutes: 30)), expectedPrepTimeMinutes: 30),
+          OrderItem(id: 'oi_a3_2', menuItemId: 'seed_m22', categoryId: 'alcohol', name: item('seed_m22').name, price: item('seed_m22').price, quantity: 2, course: CourseType.drinks, kdsStatus: KdsStatus.served, firedAt: now.subtract(const Duration(minutes: 32)), expectedPrepTimeMinutes: 5),
+        ],
+      ),
+      Order(
+        id: 'seed_ord_room_1',
+        hotelId: hotelId,
+        tableId: 'room_102',
+        tableNumber: 'R102',
+        roomId: 'seed_r102',
+        bookingId: 'seed_bk1',
+        status: OrderStatus.cooking,
+        paxCount: 2,
+        waiterName: 'Deepak Nair',
+        customerId: 'seed_c1',
+        guestName: 'Amit Patel',
+        paymentStatus: PaymentStatus.toRoom,
+        paymentMethod: PaymentMethod.billToRoom,
+        orderNotes: 'Room service — extra cutlery',
+        openedAt: now.subtract(const Duration(minutes: 15)),
+        createdOn: now.subtract(const Duration(minutes: 15)),
+        items: [
+          OrderItem(id: 'oi_r1_1', menuItemId: 'seed_m11', categoryId: 'mainCourse', name: item('seed_m11').name, price: item('seed_m11').price, quantity: 1, course: CourseType.mains, kdsStatus: KdsStatus.preparing, firedAt: now.subtract(const Duration(minutes: 12)), expectedPrepTimeMinutes: 25),
+          OrderItem(id: 'oi_r1_2', menuItemId: 'seed_m13', categoryId: 'dessert', name: item('seed_m13').name, price: item('seed_m13').price, quantity: 2, course: CourseType.desserts, kdsStatus: KdsStatus.pending, expectedPrepTimeMinutes: 6),
+        ],
+      ),
+    ];
+
+    final histSpecs = <(String id, String tableId, String tableCode, String custId, String custName, int daysAgo, PaymentStatus pStatus, PaymentMethod pMethod, String m1, int q1, String m2, int q2)>[
+      ('seed_ord_h1', 'seed_t3', 'T3', 'seed_c1', 'Amit Patel', 1, PaymentStatus.paid, PaymentMethod.upi, 'seed_m06', 2, 'seed_m12', 4),
+      ('seed_ord_h2', 'seed_t4', 'T4', 'seed_c2', 'Sneha Reddy', 2, PaymentStatus.paid, PaymentMethod.card, 'seed_m08', 1, 'seed_m10', 2),
+      ('seed_ord_h3', 'seed_o1', 'O1', 'seed_c3', 'Rohan Kulkarni', 4, PaymentStatus.paid, PaymentMethod.cash, 'seed_m01', 2, 'seed_m21', 4),
+      ('seed_ord_h4', 'seed_p1', 'P1', 'seed_c4', 'Kavita Deshmukh', 6, PaymentStatus.partiallyPaid, PaymentMethod.card, 'seed_m09', 3, 'seed_m23', 4),
+      ('seed_ord_h5', 'seed_b1', 'B1', 'seed_c5', 'Siddharth Rao', 9, PaymentStatus.paid, PaymentMethod.upi, 'seed_m04', 1, 'seed_m24', 2),
+      ('seed_ord_h6', 'seed_t5', 'T5', 'seed_c6', 'Nandini Iyer', 12, PaymentStatus.pending, PaymentMethod.cash, 'seed_m07', 2, 'seed_m14', 2),
+      ('seed_ord_h7', 'seed_o2', 'O2', 'seed_c7', 'Harsh Vardhan', 16, PaymentStatus.paid, PaymentMethod.upi, 'seed_m11', 2, 'seed_m19', 2),
+      ('seed_ord_h8', 'seed_t1', 'T1', 'seed_c8', 'Divya Menon', 21, PaymentStatus.paid, PaymentMethod.card, 'seed_m03', 1, 'seed_m20', 2),
+    ];
+
+    final histOrders = <Order>[];
+    final bills = <Bill>[];
+    for (final s in histSpecs) {
+      final ts = now.subtract(Duration(days: s.$6));
+      final i1 = item(s.$9);
+      final i2 = item(s.$11);
+      final ord = Order(
+        id: s.$1,
+        hotelId: hotelId,
+        tableId: s.$2,
+        tableNumber: s.$3,
+        status: OrderStatus.served,
+        paxCount: 2,
+        waiterName: 'Karan Mehta',
+        customerId: s.$4,
+        guestName: s.$5,
+        paymentStatus: s.$7,
+        paymentMethod: s.$8,
+        openedAt: ts,
+        createdOn: ts,
+        items: [
+          OrderItem(id: '${s.$1}_1', menuItemId: i1.id, categoryId: i1.category.name, name: i1.name, price: i1.price, quantity: s.$10, kdsStatus: KdsStatus.served, expectedPrepTimeMinutes: i1.preparationTimeMinutes),
+          OrderItem(id: '${s.$1}_2', menuItemId: i2.id, categoryId: i2.category.name, name: i2.name, price: i2.price, quantity: s.$12, kdsStatus: KdsStatus.served, expectedPrepTimeMinutes: i2.preparationTimeMinutes),
+        ],
+      );
+      histOrders.add(ord);
+
+      final sub = ord.totalPrice;
+      final sc = sub * 0.10;
+      final cgst = sub * 0.025;
+      final sgst = sub * 0.025;
+      final grand = sub + sc + cgst + sgst;
+      final payments = s.$7 == PaymentStatus.paid
+          ? [BillPayment(id: 'pay_${s.$1}', amount: grand, method: s.$8, timestamp: ts.add(const Duration(minutes: 45)))]
+          : s.$7 == PaymentStatus.partiallyPaid
+              ? [BillPayment(id: 'pay_${s.$1}', amount: (grand * 0.5).roundToDouble(), method: s.$8, timestamp: ts.add(const Duration(minutes: 40)))]
+              : <BillPayment>[];
+
+      bills.add(
+        Bill(
+          id: 'seed_bill_${s.$1.replaceFirst('seed_ord_', '')}',
+          hotelId: hotelId,
+          tableId: s.$2,
+          orderIds: [s.$1],
+          subTotal: sub,
+          taxRuleId: 'gst_5',
+          serviceChargeRuleId: 'sc_10',
+          taxSummary: BillTaxSummary(
+            subTotal: sub,
+            serviceChargeAmount: sc,
+            taxableAmount: sub,
+            cgstAmount: cgst,
+            sgstAmount: sgst,
+            igstAmount: 0,
+            totalDiscountAmount: 0,
+            totalTax: cgst + sgst,
+            grandTotal: grand,
+          ),
+          paymentStatus: s.$7,
+          paymentMethod: s.$8,
+          openedAt: ts,
+          closedAt: s.$7 == PaymentStatus.paid ? ts.add(const Duration(minutes: 50)) : null,
+          payments: payments,
+          customerId: s.$4,
+          createdOn: ts,
+        ),
+      );
+    }
+
+    await _putAll(_hotelDoc(hotelId).collection('orders'), [...activeOrders, ...histOrders]);
+    await _putAll(_hotelDoc(hotelId).collection('bills'), bills);
+
+    final folios = <RoomFolio>[
+      RoomFolio(id: 'seed_folio_bk1', hotelId: hotelId, roomId: 'seed_r102', bookingId: 'seed_bk1', billIds: const [], totalAmount: 12600, paymentStatus: PaymentStatus.partiallyPaid, createdOn: now.subtract(const Duration(days: 1))),
+      RoomFolio(id: 'seed_folio_bk2', hotelId: hotelId, roomId: 'seed_r201', bookingId: 'seed_bk2', billIds: const [], totalAmount: 17400, paymentStatus: PaymentStatus.partiallyPaid, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('folios'), folios);
   }
 
-  Future<void> initializeDummyAuditLogs(String hotelId) async {
-    final ref = _hotelDoc(hotelId).collection('audit_logs');
-    if (!await _isCollectionEmpty(ref)) return;
+  Future<void> _seedOperations(String hotelId, DateTime now) async {
+    final checklists = <Checklist>[
+      Checklist(id: 'seed_cl_opening', hotelId: hotelId, title: 'Restaurant Opening Checklist', description: 'Pre-shift kitchen & floor readiness', type: ChecklistType.general, status: ChecklistStatus.completed, assignedRole: UserRole.manager, dueDate: now, completedBy: 'seed_user_manager', recurrence: RecurrencePattern.daily, items: const [ChecklistItem(id: '1', task: 'Verify cash float', isCompleted: true), ChecklistItem(id: '2', task: 'Inspect POS & KDS tablets', isCompleted: true)], createdOn: now),
+      Checklist(id: 'seed_cl_hk_f1', hotelId: hotelId, title: 'Floor 1 Housekeeping Round', description: 'Daily linen & sanitation check', type: ChecklistType.housekeeping, status: ChecklistStatus.inProgress, assignedRole: UserRole.housekeeping, dueDate: now.add(const Duration(hours: 3)), recurrence: RecurrencePattern.daily, items: const [ChecklistItem(id: '1', task: 'Clean Room 101', isCompleted: true), ChecklistItem(id: '2', task: 'Sanitize Room 103')], createdOn: now),
+      Checklist(id: 'seed_cl_maint_hvac', hotelId: hotelId, title: 'HVAC & Generator Inspection', description: 'Weekly preventive check', type: ChecklistType.maintenance, status: ChecklistStatus.pending, assignedRole: UserRole.maintenance, dueDate: now.add(const Duration(days: 1)), recurrence: RecurrencePattern.weekly, items: const [ChecklistItem(id: '1', task: 'Test DG auto-switch'), ChecklistItem(id: '2', task: 'Clean lobby AC filters')], createdOn: now),
+      Checklist(id: 'seed_cl_sec_night', hotelId: hotelId, title: 'Night Perimeter Security', description: 'Doors, CCTV & parking verification', type: ChecklistType.security, status: ChecklistStatus.pending, assignedRole: UserRole.security, dueDate: now.add(const Duration(hours: 8)), recurrence: RecurrencePattern.daily, items: const [ChecklistItem(id: '1', task: 'Verify all CCTV cameras online'), ChecklistItem(id: '2', task: 'Lock banquet back exit')], createdOn: now),
+      Checklist(id: 'seed_cl_table_t5', hotelId: hotelId, title: 'Deep Clean Table T5', description: 'Post-billing turnover reset', type: ChecklistType.housekeeping, status: ChecklistStatus.overdue, assignedRole: UserRole.housekeeping, dueDate: now.subtract(const Duration(minutes: 20)), items: const [ChecklistItem(id: '1', task: 'Sanitize table & chairs'), ChecklistItem(id: '2', task: 'Restock cutlery & napkins')], createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('checklists'), checklists);
 
-    await saveAuditLog(
-      AuditLog(
-        id: 'audit_seed',
-        actionType: AuditAction.create.name,
-        performedBy: 'system',
-        performedByRole: UserRole.owner.name,
+    final incidents = <Incident>[
+      Incident(id: 'seed_inc_1', hotelId: hotelId, title: 'AC not cooling in Room 203', description: 'Compressor trip reported during inspection', reportedBy: 'seed_user_frontDesk', reportedByName: 'Riya Kapoor', timestamp: now.subtract(const Duration(hours: 5)), priority: IncidentPriority.high, status: IncidentStatus.inProgress, location: 'Room 203', assignedTo: 'seed_user_maintenance', assignedToName: 'Ramesh Yadav', createdOn: now),
+      Incident(id: 'seed_inc_2', hotelId: hotelId, title: 'Minor spill near Bar Counter', description: 'Glass broken during rush hour; area cordoned', reportedBy: 'seed_user_waiter_1', reportedByName: 'Karan Mehta', timestamp: now.subtract(const Duration(hours: 2)), priority: IncidentPriority.low, status: IncidentStatus.resolved, location: 'Bar Area', assignedTo: 'seed_user_housekeeping_1', assignedToName: 'Sunita Devi', resolvedAt: now.subtract(const Duration(hours: 1)), resolutionNotes: 'Cleaned and dried safely', createdOn: now),
+      Incident(id: 'seed_inc_3', hotelId: hotelId, title: 'Walk-in freezer temp spike', description: 'Temperature rose to -4°C; technician notified', reportedBy: 'seed_user_chef', reportedByName: 'Arjun Malhotra', timestamp: now.subtract(const Duration(minutes: 45)), priority: IncidentPriority.critical, status: IncidentStatus.open, location: 'Main Kitchen', assignedTo: 'seed_user_maintenance', assignedToName: 'Ramesh Yadav', createdOn: now),
+      Incident(id: 'seed_inc_4', hotelId: hotelId, title: 'WiFi drop on Floor 2', description: 'Access point reboot needed near Room 201', reportedBy: 'seed_user_frontDesk', reportedByName: 'Riya Kapoor', timestamp: now.subtract(const Duration(hours: 1)), priority: IncidentPriority.medium, status: IncidentStatus.open, location: 'Floor 2', createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('incidents'), incidents);
+  }
+
+  Future<void> _seedEvents(String hotelId, DateTime now) async {
+    final features = <HallFeature>[
+      HallFeature(id: 'seed_hf_dj', hotelId: hotelId, name: 'DJ & Sound System', description: 'Concert-grade PA, mixer, and lighting', defaultPrice: 18000, createdOn: now),
+      HallFeature(id: 'seed_hf_decor', hotelId: hotelId, name: 'Floral Stage Decor', description: 'Custom theme backdrop and table centerpieces', defaultPrice: 25000, createdOn: now),
+      HallFeature(id: 'seed_hf_av', hotelId: hotelId, name: 'Projector & Conference AV', description: '4K laser projector, mics, and livestream rig', defaultPrice: 12000, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('hall_features'), features);
+
+    final halls = <Hall>[
+      Hall(id: 'seed_hall_grand', hotelId: hotelId, name: 'Grand Ballroom', capacity: 250, description: 'Pillarless banquet hall with stage', featureIds: const ['seed_hf_dj', 'seed_hf_decor'], createdOn: now),
+      Hall(id: 'seed_hall_jade', hotelId: hotelId, name: 'Jade Terrace', capacity: 100, description: 'Open-air rooftop venue overlooking skyline', featureIds: const ['seed_hf_dj'], createdOn: now),
+      Hall(id: 'seed_hall_board', hotelId: hotelId, name: 'Emerald Boardroom', capacity: 40, description: 'Executive conference & offsite suite', featureIds: const ['seed_hf_av'], createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('halls'), halls);
+
+    final eventTaxes = <TaxRule>[
+      TaxRule(id: 'seed_etax_18', hotelId: hotelId, name: 'Event GST 18%', cgstPercent: 9.0, sgstPercent: 9.0, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('event_taxes'), eventTaxes);
+
+    final events = <PrivateEvent>[
+      PrivateEvent(
+        id: 'seed_evt_1',
         hotelId: hotelId,
-        timestamp: DateTime.now(),
-        description: 'Demo data seeded on first login',
+        name: 'Sharma Wedding Reception',
+        guestName: 'Rahul Sharma',
+        guestPhone: '+919900112233',
+        date: now.add(const Duration(days: 12)),
+        startTime: '18:00',
+        endTime: '23:30',
+        hallIds: const ['seed_hall_grand'],
+        menuItemIds: const ['seed_m01', 'seed_m06', 'seed_m07', 'seed_m13'],
+        expectedPax: 180,
+        status: EventStatus.confirmed,
+        pricing: const EventPricing(category: PricingCategory.perPax, perPaxRate: 1450, taxRuleId: 'seed_etax_18'),
+        advancePayment: 100000,
+        featureSelections: const [EventFeatureSelection(featureId: 'seed_hf_dj', isSelected: true, arrangement: 'management')],
+        createdOn: now,
       ),
-    );
+      PrivateEvent(
+        id: 'seed_evt_2',
+        hotelId: hotelId,
+        name: 'FinTech Q4 Leadership Summit',
+        guestName: 'Meera Krishnan',
+        guestPhone: '+919900112244',
+        date: now.add(const Duration(days: 5)),
+        startTime: '09:30',
+        endTime: '17:00',
+        hallIds: const ['seed_hall_board'],
+        menuItemIds: const ['seed_m03', 'seed_m18', 'seed_m20'],
+        expectedPax: 35,
+        status: EventStatus.draft,
+        pricing: const EventPricing(category: PricingCategory.package, basePrice: 85000, taxRuleId: 'seed_etax_18'),
+        advancePayment: 20000,
+        createdOn: now,
+      ),
+      PrivateEvent(
+        id: 'seed_evt_3',
+        hotelId: hotelId,
+        name: 'Kapoor Anniversary Soiree',
+        guestName: 'Sanjay Kapoor',
+        guestPhone: '+919900112255',
+        date: now.subtract(const Duration(days: 6)),
+        startTime: '19:00',
+        endTime: '23:00',
+        hallIds: const ['seed_hall_jade'],
+        menuItemIds: const ['seed_m02', 'seed_m09', 'seed_m15', 'seed_m23'],
+        expectedPax: 70,
+        status: EventStatus.closed,
+        pricing: const EventPricing(category: PricingCategory.perPax, perPaxRate: 1600, taxRuleId: 'seed_etax_18'),
+        advancePayment: 112000,
+        createdOn: now.subtract(const Duration(days: 20)),
+      ),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('events'), events);
+
+    final eventPos = <EventPO>[
+      EventPO(id: 'seed_epo_1', hotelId: hotelId, eventId: 'seed_evt_1', vendorId: 'seed_v4', description: 'Floral mandap & lighting rental', cost: 42000, isPaid: false, isPassedToCustomer: true, createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('event_pos'), eventPos);
+
+    final eventStaff = <EventStaffAssignment>[
+      EventStaffAssignment(id: 'seed_estaff_1', hotelId: hotelId, eventId: 'seed_evt_1', managerId: 'seed_user_manager', staffIds: const ['seed_user_waiter_1', 'seed_user_waiter_2', 'seed_user_security'], createdOn: now),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('event_staff'), eventStaff);
+
+    final eventIncidents = <EventIncident>[
+      EventIncident(id: 'seed_einc_1', hotelId: hotelId, eventId: 'seed_evt_3', title: 'Broken crystal wine glasses (6)', description: 'Accidental damage during toast', timestamp: now.subtract(const Duration(days: 6)), reportedBy: 'seed_user_waiter_1', financialImpact: 3600, isResolved: true, createdOn: now.subtract(const Duration(days: 6))),
+    ];
+    await _putAll(_hotelDoc(hotelId).collection('event_incidents'), eventIncidents);
+  }
+
+  /// Writes seed audit logs to ROOT `audit_logs` (matching DatabaseAudit).
+  Future<void> _seedAuditLogs(String hotelId, DateTime now) async {
+    final logs = <AuditLog>[
+      AuditLog(id: 'seed_audit_1', actionType: AuditAction.create.name, performedBy: 'system', performedByRole: UserRole.owner.name, hotelId: hotelId, timestamp: now.subtract(const Duration(days: 2)), description: 'Tenant hotel and showcase seed data initialized'),
+      AuditLog(id: 'seed_audit_2', actionType: AuditAction.createPO.name, performedBy: 'seed_user_manager', performedByRole: UserRole.manager.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 6)), description: 'Created PO-2026-001 pending owner approval'),
+      AuditLog(id: 'seed_audit_3', actionType: AuditAction.checkIn.name, performedBy: 'seed_user_frontDesk', performedByRole: UserRole.frontDesk.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 3)), description: 'Checked in Kavita Deshmukh to Room 201'),
+    ];
+    for (final log in logs) {
+      await _put(firestore.collection('audit_logs').doc(log.id), log.toJson());
+    }
   }
 }

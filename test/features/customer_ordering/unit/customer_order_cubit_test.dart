@@ -262,8 +262,15 @@ void main() {
     when(
       () => offerRepository.watchHappyHours(any()),
     ).thenAnswer((_) => const Stream.empty());
-    when(() => databaseService.getMenuItem(any(), any()))
-    .thenAnswer((_) async => null);
+    when(
+      () => databaseService.getMenuItem(any(), any()),
+    ).thenAnswer((_) async => null);
+    when(
+      () => databaseService.getTables(any()),
+    ).thenAnswer((_) async => []);
+    when(
+      () => databaseService.getOrders(any()),
+    ).thenAnswer((_) async => []);
     when(() => databaseService.saveOrder(any())).thenAnswer((_) async => {});
     when(
       () => databaseService.updateTableStatus(any(), any(), any()),

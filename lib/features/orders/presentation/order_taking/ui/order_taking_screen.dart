@@ -133,12 +133,13 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
             if (state.orderType == 'Room' &&
                 state.selectedRoom != null &&
                 roomState is RoomLoaded) {
-              final room = roomState.rooms.firstWhere(
+              final matchingRooms = roomState.rooms.where(
                 (r) => r.roomNumber == state.selectedRoom,
-                orElse: () => roomState.rooms.first,
               );
-              final booking = roomState.activeBookings[room.id];
-              guestName = booking?.guestName;
+              if (matchingRooms.isNotEmpty) {
+                final booking = roomState.activeBookings[matchingRooms.first.id];
+                guestName = booking?.guestName;
+              }
             }
 
             return Column(
@@ -243,17 +244,51 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
 
     String tableNumber = '';
     if (state.orderType == 'Table') {
-      tableNumber = (context.read<TableCubit>().state as TableLoaded).tables
-          .firstWhere((t) => t.id == state.selectedTableId)
-          .tableCode;
+      final tableState = context.read<TableCubit>().state;
+      if (tableState is! TableLoaded) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tables are still loading. Please try again.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+      final matchingTables = tableState.tables.where(
+        (t) => t.id == state.selectedTableId,
+      );
+      if (matchingTables.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Selected table not found'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+      tableNumber = matchingTables.first.tableCode;
     } else if (state.orderType == 'Room') {
       tableNumber = 'Room ${state.selectedRoom}';
     } else {
       tableNumber = 'Takeaway';
     }
 
-    // Merge Check
+    // Read dependencies before any async gap
     final orderCubit = context.read<OrderCubit>();
+    final roomCubit = context.read<RoomCubit>();
+    final authState = context.read<AuthCubit>().state;
+    if (authState is! AuthVerified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Session expired. Please sign in again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    final hotelId = authState.hotelId;
+
+    // Merge Check
     final existingOrders = orderCubit.getOrdersForTable(tableId);
     final hasActiveOrder = existingOrders.any(
       (o) =>
@@ -267,7 +302,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
       shouldProceed =
           await showDialog<bool>(
             context: context,
-            builder: (context) => AlertDialog(
+            builder: (dialogContext) => AlertDialog(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -283,12 +318,12 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: () => Navigator.pop(dialogContext, false),
                   child: const Text('Cancel'),
                 ),
                 PremiumButton.primary(
                   label: 'Merge Order',
-                  onPressed: () => Navigator.pop(context, true),
+                  onPressed: () => Navigator.pop(dialogContext, true),
                 ),
               ],
             ),
@@ -296,27 +331,27 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
           false;
     }
 
-    if (!shouldProceed) return;
+    if (!shouldProceed || !mounted) return;
 
     // Room info
     String? guestName;
     String? roomId;
     String? bookingId;
-    final roomState = context.read<RoomCubit>().state;
+    final roomState = roomCubit.state;
     if (state.orderType == 'Room' &&
         state.selectedRoom != null &&
         roomState is RoomLoaded) {
-      final room = roomState.rooms.firstWhere(
+      final matchingRooms = roomState.rooms.where(
         (r) => r.roomNumber == state.selectedRoom,
       );
-      roomId = room.id;
-      final activeBooking = roomState.activeBookings[room.id];
-      guestName = activeBooking?.guestName;
-      bookingId = activeBooking?.id;
+      if (matchingRooms.isNotEmpty) {
+        final room = matchingRooms.first;
+        roomId = room.id;
+        final activeBooking = roomState.activeBookings[room.id];
+        guestName = activeBooking?.guestName;
+        bookingId = activeBooking?.id;
+      }
     }
-
-    final authState = context.read<AuthCubit>().state;
-    final hotelId = (authState is AuthVerified) ? authState.hotelId : 'default';
 
     final order = Order(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -342,19 +377,18 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
 
     orderCubit.addOrder(order);
 
-    if (mounted) {
-      Navigator.pop(context); // Close sheet
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            hasActiveOrder ? 'Items added! 👨‍🍳' : 'Order sent! 👨‍🍳',
-          ),
-          backgroundColor: Colors.green,
+    if (!context.mounted) return;
+    Navigator.pop(context); // Close sheet
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          hasActiveOrder ? 'Items added! 👨‍🍳' : 'Order sent! 👨‍🍳',
         ),
-      );
-      cubit.clearCart();
-      _orderNotesController.clear();
-    }
+        backgroundColor: Colors.green,
+      ),
+    );
+    cubit.clearCart();
+    _orderNotesController.clear();
   }
 
   void _editCartItem(BuildContext context, OrderTakingCubit cubit, int index) {

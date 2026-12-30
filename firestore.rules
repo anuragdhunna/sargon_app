@@ -37,16 +37,33 @@ service cloud.firestore {
       return hasRole('owner');
     }
 
+    // Check if the user is an Owner or Super Admin
+    function isOwnerOrSuperAdmin() {
+      return isSignedIn() && (getRole() in ['superAdmin', 'owner']);
+    }
+
+    // Check if the user is a Manager, Owner, or Super Admin
+    function isAdminOrManager() {
+      return isSignedIn() && (getRole() in ['superAdmin', 'owner', 'manager']);
+    }
 
     // Check if the user belongs to a specific hotel
     // We check both the active hotelId field and the hotelIds list
     function belongsToHotel(hotelId) {
       let data = getUserData();
       return isSignedIn() && (
-        isSuperAdmin() || 
+        isSuperAdmin() ||
         data.hotelId == hotelId ||
         (data.hotelIds != null && hotelId in data.hotelIds)
       );
+    }
+
+    // Check if the signed-in user shares at least one hotel with target user data
+    function sharesHotelWith(targetData) {
+      let data = getUserData();
+      return (targetData.hotelId != null && belongsToHotel(targetData.hotelId)) ||
+        (data.hotelId != null && targetData.hotelIds != null && data.hotelId in targetData.hotelIds) ||
+        (data.hotelIds != null && targetData.hotelIds != null && data.hotelIds.hasAny(targetData.hotelIds));
     }
 
     // ==========================================
@@ -55,14 +72,37 @@ service cloud.firestore {
 
     // --- Users Collection ---
     match /users/{userId} {
-      // Users can read any profile (needed for staff lists, attributions, etc.)
-      // but only if authenticated.
-      allow read: if isSignedIn();
-      
-      // Users can only update their own profile. 
-      // Super Admins can manage all users.
-      allow create: if isSignedIn(); // Allow self-registration
-      allow update: if isSuperAdmin() || request.auth.uid == userId;
+      // Users can read their own profile, superAdmins can read all,
+      // and staff can read profiles within their own hotel(s).
+      allow read: if isSuperAdmin() ||
+        (isSignedIn() && request.auth.uid == userId) ||
+        (isSignedIn() && sharesHotelWith(resource.data));
+
+      // Super Admins can create any user.
+      // Self-creation is restricted to matching uid with a non-privileged role.
+      allow create: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role in ['staff', 'waiter', 'chef', 'housekeeping', 'frontDesk', 'maintenance', 'security']
+      );
+
+      // Users cannot self-elevate role, hotelId, hotelIds, or isActive.
+      // Owners/Managers can update non-privileged fields for users in their hotel(s).
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'hotelId', 'hotelIds', 'isActive'])
+      ) || (
+        isAdminOrManager() &&
+        sharesHotelWith(resource.data) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hotelId', 'hotelIds']) &&
+        (
+          isOwner()
+            ? request.resource.data.role != 'superAdmin'
+            : !(request.resource.data.role in ['superAdmin', 'owner'])
+        )
+      );
+
       allow delete: if isSuperAdmin();
     }
     
@@ -74,10 +114,94 @@ service cloud.firestore {
       // Only Super Admin can manage hotel root documents
       allow write: if isSuperAdmin();
       
-      // --- Hotel Sub-collections (The core of multi-tenancy) ---
-      // This includes: orders, rooms, tables, inventory, bills, etc.
-      match /{allSubcollections=**} {
-        allow read, write: if belongsToHotel(hotelId);
+      // --- Sensitive configuration & tax rules ---
+      match /settings/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow write: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /taxRules/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow write: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /serviceChargeRules/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow write: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /event_taxes/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow write: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /event_tax_rules/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow write: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+
+      // --- Financial records (bills, folios, payments, event billing/POs) ---
+      match /bills/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId) && getRole() in ['superAdmin', 'owner', 'manager', 'frontDesk', 'waiter'];
+        allow delete: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /folios/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId) && getRole() in ['superAdmin', 'owner', 'manager', 'frontDesk', 'waiter'];
+        allow delete: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /payments/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId) && getRole() in ['superAdmin', 'owner', 'manager', 'frontDesk', 'waiter'];
+        allow delete: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /event_bills/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId) && getRole() in ['superAdmin', 'owner', 'manager', 'frontDesk'];
+        allow delete: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+      match /event_pos/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId) && isAdminOrManager();
+        allow delete: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+
+      // --- Events, halls, features, staff & incidents ---
+      match /events/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId) && getRole() in ['superAdmin', 'owner', 'manager', 'frontDesk'];
+        allow delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+      match /halls/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update, delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+      match /hall_features/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update, delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+      match /event_staff/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update, delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+      match /event_incidents/{docId} {
+        allow read: if belongsToHotel(hotelId);
+        allow create, update: if belongsToHotel(hotelId);
+        allow delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+
+      // --- Tenant Audit Logs (immutable) ---
+      match /audit_logs/{docId} {
+        allow read: if belongsToHotel(hotelId) && isAdminOrManager();
+        allow create: if belongsToHotel(hotelId);
+        allow update, delete: if false;
+      }
+
+      // --- Other Hotel Sub-collections (orders, rooms, tables, inventory, etc.) ---
+      match /{collection}/{docId} {
+        allow read: if belongsToHotel(hotelId) &&
+          !(collection in ['settings', 'taxRules', 'serviceChargeRules', 'event_taxes', 'event_tax_rules', 'audit_logs']);
+        allow create, update: if belongsToHotel(hotelId) &&
+          !(collection in ['settings', 'taxRules', 'serviceChargeRules', 'event_taxes', 'event_tax_rules', 'bills', 'folios', 'payments', 'event_bills', 'event_pos', 'events', 'halls', 'hall_features', 'event_staff', 'event_incidents', 'audit_logs']);
+        allow delete: if belongsToHotel(hotelId) && isAdminOrManager() &&
+          !(collection in ['settings', 'taxRules', 'serviceChargeRules', 'event_taxes', 'event_tax_rules', 'bills', 'folios', 'payments', 'event_bills', 'event_pos', 'audit_logs']);
       }
     }
     
@@ -86,8 +210,10 @@ service cloud.firestore {
       // Audit logs are visible to Super Admins or Owners of the respective hotel
       allow read: if isSuperAdmin() || (isOwner() && belongsToHotel(resource.data.hotelId));
       
-      // Any authenticated user can create an audit log (via secure services)
-      allow create: if isSignedIn();
+      // Only authenticated users belonging to the target hotel can create an audit log
+      allow create: if isSignedIn() &&
+        request.resource.data.hotelId != null &&
+        belongsToHotel(request.resource.data.hotelId);
       
       // Audit logs are immutable
       allow update, delete: if false;

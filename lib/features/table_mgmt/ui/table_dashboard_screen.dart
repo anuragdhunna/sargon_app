@@ -225,14 +225,23 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
                       .where(
                         (o) =>
                             o.tableId == table.id &&
+                            o.paymentStatus != PaymentStatus.paid &&
                             o.status != OrderStatus.cancelled,
                       )
                       .toList();
                   final activeOrder = tableOrders.isNotEmpty
                       ? tableOrders.first
                       : null;
+                  final totalAmount = tableOrders.fold<double>(
+                    0,
+                    (sum, o) => sum + o.totalPrice,
+                  );
 
-                  return _TableTile(table: table, activeOrder: activeOrder);
+                  return _TableTile(
+                    table: table,
+                    activeOrder: activeOrder,
+                    totalAmount: totalAmount,
+                  );
                 },
               );
             },
@@ -300,6 +309,17 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.available),
             color: Colors.green,
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: 'Reserved',
+            count: widget.tables
+                .where((t) => t.status == TableStatus.reserved)
+                .length,
+            isSelected: _selectedFilter == TableStatus.reserved,
+            onSelected: () =>
+                setState(() => _selectedFilter = TableStatus.reserved),
+            color: Colors.purple,
           ),
         ],
       ),
@@ -369,8 +389,13 @@ class _FilterChip extends StatelessWidget {
 class _TableTile extends StatelessWidget {
   final TableEntity table;
   final Order? activeOrder;
+  final double totalAmount;
 
-  const _TableTile({required this.table, this.activeOrder});
+  const _TableTile({
+    required this.table,
+    this.activeOrder,
+    this.totalAmount = 0,
+  });
 
   Color _getStatusColor() {
     switch (table.status) {
@@ -397,6 +422,10 @@ class _TableTile extends StatelessWidget {
 
     return InkWell(
       onTap: () {
+        if (table.status == TableStatus.cleaning) {
+          context.push(ChecklistListScreen.routeName);
+          return;
+        }
         context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
       },
       onLongPress: () {
@@ -474,7 +503,7 @@ class _TableTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '₹${activeOrder!.totalPrice.toStringAsFixed(0)}',
+                      '₹${totalAmount.toStringAsFixed(0)}',
                       style: AppDesign.titleMedium.copyWith(
                         color: AppDesign.primaryStart,
                         fontWeight: FontWeight.bold,

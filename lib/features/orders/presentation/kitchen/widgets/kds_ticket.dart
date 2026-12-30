@@ -133,43 +133,43 @@ class KdsTicket extends StatelessWidget {
       icon = Icons.play_circle_outline;
       tooltip = 'Start Preparing All Fired Items';
       action = () {
-        for (var i in order.items) {
-          if (i.kdsStatus == KdsStatus.fired) {
-            context.read<OrderCubit>().updateItemKdsStatus(
-              order.id,
-              i.id,
-              KdsStatus.preparing,
-            );
-          }
-        }
+        final itemIds = order.items
+            .where((i) => i.kdsStatus == KdsStatus.fired)
+            .map((i) => i.id)
+            .toList();
+        context.read<OrderCubit>().batchUpdateItemKdsStatus(
+          order.id,
+          itemIds,
+          KdsStatus.preparing,
+        );
       };
     } else if (hasPreparing) {
       icon = Icons.done_all;
       tooltip = 'Mark All Preparing as Ready';
       action = () {
-        for (var i in order.items) {
-          if (i.kdsStatus == KdsStatus.preparing) {
-            context.read<OrderCubit>().updateItemKdsStatus(
-              order.id,
-              i.id,
-              KdsStatus.ready,
-            );
-          }
-        }
+        final itemIds = order.items
+            .where((i) => i.kdsStatus == KdsStatus.preparing)
+            .map((i) => i.id)
+            .toList();
+        context.read<OrderCubit>().batchUpdateItemKdsStatus(
+          order.id,
+          itemIds,
+          KdsStatus.ready,
+        );
       };
     } else if (hasReady) {
       icon = Icons.delivery_dining;
       tooltip = 'Serve All Ready Items';
       action = () {
-        for (var i in order.items) {
-          if (i.kdsStatus == KdsStatus.ready) {
-            context.read<OrderCubit>().updateItemKdsStatus(
-              order.id,
-              i.id,
-              KdsStatus.served,
-            );
-          }
-        }
+        final itemIds = order.items
+            .where((i) => i.kdsStatus == KdsStatus.ready)
+            .map((i) => i.id)
+            .toList();
+        context.read<OrderCubit>().batchUpdateItemKdsStatus(
+          order.id,
+          itemIds,
+          KdsStatus.served,
+        );
       };
     } else if (hasPending) {
       icon = Icons.flash_on;
@@ -179,9 +179,7 @@ class KdsTicket extends StatelessWidget {
             .where((i) => i.kdsStatus == KdsStatus.pending)
             .map((i) => i.course)
             .toSet();
-        for (var c in courses) {
-          context.read<OrderCubit>().fireCourse(order.id, c);
-        }
+        context.read<OrderCubit>().fireCourses(order.id, courses);
       };
     }
 

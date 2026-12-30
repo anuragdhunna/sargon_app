@@ -33,42 +33,18 @@ class BillingCubit extends Cubit<BillingState> {
        super(BillingInitial());
 
   Future<void> loadBillingData({required String hotelId}) async {
-    // Proactively set defaults to avoid any "not loaded" state
-    _taxRules = [
-      TaxRule(
-        id: 'gst_5',
-        hotelId: hotelId,
-        name: 'GST 5%',
-        cgstPercent: 2.5,
-        sgstPercent: 2.5,
-      ),
-    ];
-    _scRules = [
-      ServiceChargeRule(
-        id: 'sc_10',
-        hotelId: hotelId,
-        name: 'Service Charge 10%',
-        percent: 10.0,
-      ),
-    ];
-    _emitLoaded();
+    emit(BillingLoading());
 
     _billsSubscription?.cancel();
     _offersSubscription?.cancel();
 
     try {
-      // Attempt to fetch live rules, but don't crash if it fails (permission-denied fallback)
-      final taxRules = await _databaseService
-          .getTaxRules(hotelId)
-          .catchError((e) => <TaxRule>[]);
-      final scRules = await _databaseService
-          .getServiceChargeRules(hotelId)
-          .catchError((e) => <ServiceChargeRule>[]);
+      final taxRules = await _databaseService.getTaxRules(hotelId);
+      final scRules = await _databaseService.getServiceChargeRules(hotelId);
 
-      if (taxRules.isNotEmpty) _taxRules = taxRules;
-      if (scRules.isNotEmpty) _scRules = scRules;
+      _taxRules = taxRules;
+      _scRules = scRules;
 
-      // Stream Bills (safely)
       _billsSubscription = _databaseService
           .streamBills(hotelId)
           .listen(
@@ -76,27 +52,40 @@ class BillingCubit extends Cubit<BillingState> {
               _bills = bills;
               _emitLoaded();
             },
-            onError: (e) {
-              debugPrint('Bill stream permission issue (non-fatal): $e');
-              _emitLoaded(); // Keep using defaults
+            onError: (Object e) {
+              debugPrint('Bill stream error: $e');
+              emit(BillingError('Failed to load bills: $e'));
             },
           );
 
-      // Stream Offers (safely)
       if (_databaseService is DatabaseService) {
-        _offersSubscription = (_databaseService).streamOffers(hotelId).listen((
-          offers,
-        ) {
-          _offers = offers;
-          _emitLoaded();
-        });
+        _offersSubscription = (_databaseService)
+            .streamOffers(hotelId)
+            .listen(
+              (offers) {
+                _offers = offers;
+                _emitLoaded();
+              },
+              onError: (Object e) {
+                debugPrint('Offers stream error: $e');
+              },
+            );
       }
 
       _emitLoaded();
     } catch (e) {
-      debugPrint('Billing data initialization failed, using defaults: $e');
-      _emitLoaded();
+      debugPrint('Billing data initialization failed: $e');
+      emit(BillingError('Failed to load billing configuration: $e'));
     }
+  }
+
+  bool _isRealDineInTable(String tableId, {String? roomId}) {
+    if (roomId != null && roomId.isNotEmpty) return false;
+    if (tableId.isEmpty) return false;
+    if (tableId.startsWith('room_') || tableId.startsWith('takeaway_')) {
+      return false;
+    }
+    return true;
   }
 
   void _emitLoaded() {
@@ -128,12 +117,18 @@ class BillingCubit extends Cubit<BillingState> {
       throw Exception('Billing data not loaded');
     }
 
+    if (currentState.taxRules.isEmpty) {
+      throw Exception('No tax rules configured for this hotel');
+    }
+
     final taxRule = currentState.taxRules.firstWhere(
       (r) => r.id == taxRuleId,
       orElse: () => currentState.taxRules.first,
     );
 
-    final scRule = serviceChargeRuleId != null
+    final scRule =
+        serviceChargeRuleId != null &&
+            currentState.serviceChargeRules.isNotEmpty
         ? currentState.serviceChargeRules.firstWhere(
             (r) => r.id == serviceChargeRuleId,
             orElse: () => currentState.serviceChargeRules.first,
@@ -235,12 +230,14 @@ class BillingCubit extends Cubit<BillingState> {
       );
     }
 
-    // Update table status to billed
-    await _databaseService.updateTableStatus(
-      hotelId,
-      tableId,
-      TableStatus.billed,
-    );
+    // Update table status to billed for real dine-in tables only
+    if (_isRealDineInTable(tableId, roomId: roomId)) {
+      await _databaseService.updateTableStatus(
+        hotelId,
+        tableId,
+        TableStatus.billed,
+      );
+    }
 
     // Audit Log
     await _auditService.logUserAction(
@@ -428,12 +425,14 @@ class BillingCubit extends Cubit<BillingState> {
         );
       }
 
-      // Table status: cleaning if settled, but if billed to room it might also be free
-      await _databaseService.updateTableStatus(
-        hotelId,
-        bill.tableId,
-        TableStatus.cleaning,
-      );
+      // Table status: cleaning if settled (for real dine-in tables only)
+      if (_isRealDineInTable(bill.tableId, roomId: bill.roomId ?? roomId)) {
+        await _databaseService.updateTableStatus(
+          hotelId,
+          bill.tableId,
+          TableStatus.cleaning,
+        );
+      }
     }
 
     // Audit Log

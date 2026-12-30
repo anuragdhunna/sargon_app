@@ -125,8 +125,11 @@ class ChecklistCubit extends Cubit<ChecklistState> {
           );
         }
         if (roomId != null) {
-          // Assuming room status update logic exists or we can mark it available
-          // await _databaseService.updateRoomStatus(roomId, RoomStatus.available);
+          await _databaseService.updateRoomStatus(
+            hotelId,
+            roomId,
+            RoomStatus.available,
+          );
         }
       }
     }

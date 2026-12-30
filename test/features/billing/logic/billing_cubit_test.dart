@@ -169,6 +169,7 @@ void main() {
       build: createCubit,
       act: (cubit) => cubit.loadBillingData(hotelId: testHotelId),
       expect: () => [
+        isA<BillingLoading>(),
         isA<BillingLoaded>().having((s) => s.bills, 'bills', isEmpty),
         isA<BillingLoaded>()
             .having((s) => s.bills, 'bills', hasLength(1))
@@ -248,6 +249,72 @@ void main() {
         ).called(1);
       },
     );
+
+    blocTest<BillingCubit, BillingState>(
+      'loadBillingData emits BillingError when getTaxRules throws',
+      build: () {
+        when(
+          () => mockDatabase.getTaxRules(any()),
+        ).thenThrow(Exception('Tax rules unavailable'));
+        return createCubit();
+      },
+      act: (cubit) => cubit.loadBillingData(hotelId: testHotelId),
+      expect: () => [
+        isA<BillingLoading>(),
+        isA<BillingError>(),
+      ],
+    );
+
+    blocTest<BillingCubit, BillingState>(
+      'addPayment skips updateTableStatus for room_ and takeaway_ tableIds',
+      build: createCubit,
+      seed: () => BillingLoaded(
+        bills: [
+          testBill.copyWith(id: 'bill_room', tableId: 'room_101'),
+          testBill.copyWith(id: 'bill_takeaway', tableId: 'takeaway_42'),
+        ],
+        taxRules: [testTaxRule],
+        serviceChargeRules: [testScRule],
+      ),
+      act: (cubit) async {
+        await cubit.addPayment(
+          billId: 'bill_room',
+          amount: 577.5,
+          method: PaymentMethod.card,
+          hotelId: testHotelId,
+        );
+        await cubit.addPayment(
+          billId: 'bill_takeaway',
+          amount: 577.5,
+          method: PaymentMethod.upi,
+          hotelId: testHotelId,
+        );
+      },
+      verify: (_) {
+        verifyNever(() => mockDatabase.updateTableStatus(any(), any(), any()));
+      },
+    );
+
+    test('createBill throws when taxRules is empty', () async {
+      final cubit = createCubit();
+      cubit.emit(
+        BillingLoaded(
+          bills: const [],
+          taxRules: const [],
+          serviceChargeRules: [testScRule],
+        ),
+      );
+      await expectLater(
+        () => cubit.createBill(
+          hotelId: testHotelId,
+          tableId: 'table_1',
+          orders: const [],
+          taxRuleId: '',
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await cubit.close();
+    });
 
     blocTest<BillingCubit, BillingState>(
       'settleFolio delegates to BillingSettlementProcessor',

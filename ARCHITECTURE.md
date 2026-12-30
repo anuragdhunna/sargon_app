@@ -2,7 +2,7 @@
 
 > **Target Audience:** AI Agents & Developers
 > **Purpose:** Source of Truth for Architecture, Modules, and Coding Standards.
-> **Last Updated:** 2026-02-14
+> **Last Updated:** 2026-12-30
 
 ## 1. Architectural Overview
 
@@ -204,8 +204,13 @@ When modifying code, apply these expert-level practices:
     - Use `context.hotelId` (via `BuildContext` extension) in UI components.
     - Cubits must accept `hotelId` in their initialization or loading methods (e.g., `loadOrders(String hotelId)`).
     - Database services must propagate `hotelId` to all path-building methods.
+- **Active Database**: **Cloud Firestore** is the active database. `database.rules.json` is legacy, unused Realtime Database (RTDB) rules.
 - **Soft Deletes**: Standardized soft delete mechanism across all Firestore-backed entities.
-- **Security Rules**: Industry-level Firebase Security Rules implemented for Firestore. Features multi-tenant isolation, role-based access control (RBAC), and helper functions for efficient validation.
+- **Security Rules (`firestore.rules`)**: Industry-level role-scoped Firestore Security Rules featuring multi-tenant isolation, RBAC helpers (`isOwnerOrSuperAdmin()`, `isAdminOrManager()`, `sharesHotelWith()`), scoped `/users` and `/hotels/{hotelId}` subcollection rules (sensitive config, financial records, events/halls, immutable tenant `audit_logs`), and root `/audit_logs` requiring `hotelId`.
+- **Tenant-Scoped Repositories**: `event_repository.dart` scopes event collections under `hotels/{hotelId}/...` matching `DatabaseEvents` and `firestore.rules`.
+- **Atomic KDS Batch Actions**: `OrderCubit` exposes `batchUpdateItemKdsStatus()` and `fireCourses()` (single Firestore write + `_deriveOrderStatus`) used by `KdsTicket` batch actions.
+- **Seed & Demo Build Flags**: `database_seed.dart` (`initializeDummyData`) is gated behind `kDebugMode || ENABLE_SEED`, and `LoginScreen` Quick Login chips are gated behind `kDebugMode || ENABLE_DEMO_LOGIN`.
+- **Permanent Showcase Seeding**: `scripts/seed_firestore.js` and `scripts/cleanup_seed.js` (`--dry-run` default / `--execute` required) manage deterministic `isSeed: true` showcase data for Firestore.
 
 ---
 
@@ -345,7 +350,7 @@ Tax Summary (Est.) → Reflects Discount in Grand Total
 Before committing ANY feature:
 - [ ] Checked this Quick Reference for existing components
 - [ ] Verified no duplicate models in `lib/core/models/`
-- [ ] Updated `database.rules.json` for new Firebase paths
+- [ ] Updated `firestore.rules` for new Firebase paths (`database.rules.json` is legacy unused RTDB rules)
 - [ ] Added unit tests for new Cubits
 - [ ] Ran `flutter analyze` with zero errors
 - [ ] Tested on mobile and web

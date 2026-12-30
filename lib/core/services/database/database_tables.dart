@@ -49,6 +49,13 @@ extension DatabaseTables on DatabaseService {
       'status': status.name,
       'updatedAt': DateTime.now().toIso8601String(),
     });
+
+    if (status == TableStatus.cleaning) {
+      final doc = await _tablesRef(hotelId).doc(tableId).get();
+      final data = doc.data() as Map<String, dynamic>?;
+      final tableCode = (data?['tableCode'] as String?) ?? tableId;
+      await createTableCleaningChecklist(tableId, tableCode, hotelId);
+    }
   }
 
 }

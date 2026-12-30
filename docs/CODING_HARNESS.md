@@ -1,0 +1,113 @@
+# Sargon App — AI Coding & Verification Harness
+
+> Minimal, token-efficient protocol for AI agents and developers working in `sargon_app`.
+> Last updated: 2026-12-30
+
+---
+
+## 1. Pre-Read Protocol (Save Tokens First)
+
+Before opening raw files or running broad searches:
+1. **Query the graph first:** `graphify query "<concept>"` (or `graphify explain "<symbol>"` / `graphify path "<A>" "<B>"`). Only grep when verifying an exact literal or line number.
+2. **Read `ARCHITECTURE.md` headers only** (`grep -n '^#' ARCHITECTURE.md`) and jump to the relevant section.
+3. **Check `graphify-out/GRAPH_REPORT.md` top summary** (lines 1–100) for freshness commit and community hubs.
+4. **Never scan 20 files to "get oriented."** Read only the exact files on the edit path plus their direct callers/tests.
+5. **After code changes:** run `graphify update .` (AST-only, zero API cost).
+
+---
+
+## 2. Minimalist Code Rules (`ponytail`)
+
+- **Smallest working diff.** Change only what the task requires; no speculative abstractions or drive-by refactors.
+- **Reuse before creating:**
+  - UI components → `lib/component/` and `lib/core/widgets/` (always use `AppPhoneField` for phone numbers).
+  - Domain models → `lib/core/models/` (never duplicate entities inside features).
+  - Business logic → Cubits → Repositories → Services (never inside widgets; never hardcode business rules).
+- **File size ceiling:** keep files under 400–600 lines. When adding substantial UI to a file already >400 lines, extract a widget file.
+- **Tenant & rule hygiene:**
+  - Every tenant collection lives under `hotels/{hotelId}/...` (exceptions: root `users`, `hotels`, `audit_logs`, `_migrations`).
+  - Update `firestore.rules` whenever adding a screen or collection.
+  - Guard `BuildContext` after `await` (`mounted` / `context.mounted` or capture cubits before the async gap).
+  - Keep `ARCHITECTURE.md` minimal; update it only when a new module/feature is added.
+
+---
+
+## 3. Token-Efficient Verification
+
+Always run the compact verifier instead of dumping raw Flutter logs:
+
+```bash
+./scripts/verify.sh
+```
+
+What it does:
+- Runs `flutter analyze --no-pub`, prints **only** `error / warning / info` counts (plus actual error/warning lines if non-zero).
+- Runs `flutter test --no-pub -r compact` and prints a concise summary (or failure lines if non-zero).
+- Exits non-zero if analysis has errors or any test fails.
+
+For single-feature iteration, target one file/dir first (`flutter test --no-pub -r compact test/features/<module>/`), then run `./scripts/verify.sh` once before finishing.
+
+---
+
+## 4. Session & Context Strategy
+
+- **When to `/compact` (`strategic-compact`):**
+  - After finishing an audit/discovery phase and before starting edits.
+  - After completing a multi-file fix and verifying it green.
+  - Whenever context grows past ~60% with large tool outputs you no longer need.
+- **Parallel subagents vs single-file edits:**
+  - **Single-file / tightly coupled bug fix:** do it directly in one turn (cheaper than spawning).
+  - **2+ independent modules/files with zero overlap:** spawn parallel subagents with explicit exclusive file lists.
+- **Reusable short prompt templates:**
+  - **New screen:** `"Add <ScreenName> under lib/features/<mod>/presentation/screens/ using lib/component/, route in app_router.dart, RoleGuard + firestore.rules check, unit/widget test. Verify with ./scripts/verify.sh."`
+  - **Bug fix:** `"Use systematic-debugging on <symptom> in <file:line>. Minimal fix, add regression test, run ./scripts/verify.sh."`
+  - **Role/security audit:** `"Read-only audit of role <role> across firestore.rules, role_guard.dart, app_router.dart, and main_layout.dart. Report file:line + severity only."`
+  - **Seed update:** `"Update lib/core/services/database/database_seed.dart and scripts/seed_firestore.js together with deterministic seed_* IDs + isSeed: true. Run node --check and --dry-run."`
+
+---
+
+## 5. Skill Auto-Routing Table
+
+| Task Type | Skill(s) to Invoke |
+| :--- | :--- |
+| Architecture / dependency / cross-module lookup | `graphify` |
+| Simplest edit, PR review, removing bloat | `ponytail`, `ponytail-review`, `ponytail-audit` |
+| Bug, runtime crash, failing test | `systematic-debugging` |
+| New Cubit, Repository, Model, or business logic | `test-driven-development` |
+| Multi-step feature or refactor | `writing-plans`, `executing-plans` |
+| Independent parallel tasks | `dispatching-parallel-agents`, `subagent-driven-development` |
+| Claiming work is done | `verification-before-completion` (`./scripts/verify.sh`) |
+| Reading PDF/DOCX/XLSX/CSV/HTML docs | `markitdown` |
+| Architecture / flow diagrams | `archify` |
+| Writing or refining prompts | `prompt-master` |
+
+---
+
+## 6. Remaining High-Value Gaps (Post-Fix Audit, 2026-12-30)
+
+Fixed in the previous swarm wave (`#14`–`#17`): Firestore RBAC/self-elevation lockdown, `RoleGuard` missing routes & `maintenance`/`security`/`staff` logout loop, public `/customer/*` routes, `SuperAdminDashboard` route, KDS atomic batch updates & stock deduction parity, `OrderHistory` / `Billing` / `PaymentDialog` / `RoomFolio` crash & workflow fixes, `EventRepository` tenant subcollection alignment, and idempotent `seed_*` Firestore + Node seed/cleanup scripts.
+
+| Priority | Area | Gap | Source |
+| :--- | :--- | :--- | :--- |
+| **P0** | Firebase Config | `lib/firebase_options.dart` still has `mock-api-key` / `mock-project-id` placeholders; verify real project config (`sargon-25f65`) before prod builds or live scripts. | `#7` |
+| **P0** | Firestore Rules / Functions | `functions/src/index.ts` audit triggers bind to top-level `{collection}/{docId}` instead of `hotels/{hotelId}/{sub}/{docId}`. Remove unused legacy `database.rules.json` reference in `firebase.json`. | `#6`, `#7` |
+| **P0** | Auth Hardening | `DatabaseUsers.saveUser/updateUserStatus/deleteUser` ignore `hotelId` param; `User.fromJson` silently defaults missing `hotelId` to `'persona_hotel'`; `AuthCubit` fallback mocks synthesize `test_hotel_*`. | `#6` |
+| **P1** | Attendance & Performance | `AttendanceRepository` still uses in-memory `_mockHistory` + hardcoded Delhi coords; not wired to `hotels/{hotelId}/attendance`. `PerformanceRepository` inherits that mock. | `#7` |
+| **P1** | Test Coverage | 0/28 models have JSON unit tests; 15/25 Cubits untested; 7/12 repos untested (`EventRepository`, `Billing`/`Order` gaps, `AttendanceRepository`, `InventoryRepository`, `Loyalty`/`Offer`). `test/widget_test.dart` is empty. | `#8` |
+| **P1** | Static Analysis Cleanup | 173 `flutter analyze` infos (down from 180 pre-fix; mostly `deprecated_member_use`, `avoid_print`, and remaining `use_build_context_synchronously` sites). | `#8` + `verify.sh` |
+| **P2** | Payments & Folio UX | `PaymentDialog` lacks split payments & quick-amount chips; `RoomFolioScreen` shows hardcoded `'₹0'` for Misc/Other charges and `settleFolio` skips loyalty point awards. | `#9` |
+| **P2** | Customer QR Parity | Block ordering/notes/promo UX polish & verify `customer_order_cubit_test.dart` stubs for `getTables`/`getOrders`. | `#9`, `#16` |
+| **P2** | Notifications & Alerts | No live alert badge/banner surfaced on KDS/Table screens during peak service (`notification_screen.dart` is pull-to-refresh only). | `#9` |
+| **P2** | Oversized Files (>500 lines) | 12 files exceed 500 lines (top: `event_models.dart` 695, `database_seed.dart` 614, `offer_management_screen.dart` 597, `billing_screen.dart` 597, `table_dashboard_screen.dart` 590, `create_booking_dialog.dart` 589, `rooms_screen.dart` 582). Split only when touching them. | `#8` |
+
+---
+
+## 7. Go-Live Readiness Checklist
+
+- [ ] Replace placeholder keys in `lib/firebase_options.dart` with real production Firebase config.
+- [ ] Deploy updated `firestore.rules` and remove unused `database.rules.json` entry from `firebase.json`.
+- [ ] Build release with `ENABLE_SEED=false` and `ENABLE_DEMO_LOGIN=false` (default in release mode).
+- [ ] Run `node scripts/cleanup_seed.js --hotel=persona_hotel --dry-run`, verify list, then `--execute` (or isolate `persona_hotel` as sandbox and onboard real hotels with new `hotelId`s).
+- [ ] Delete demo `@sargon.com` Firebase Auth accounts if not needed in production.
+- [ ] Fix remaining `use_build_context_synchronously` infos and verify `./scripts/verify.sh` exits `0`.
+- [ ] Add smoke tests for critical flows (auth login, order → KDS → bill → payment, folio settlement, QR ordering).

@@ -1,14 +1,58 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
 import 'package:hotel_manager/theme/app_design.dart';
 
-class KdsItemRow extends StatelessWidget {
+class KdsItemRow extends StatefulWidget {
   final String orderId;
   final OrderItem item;
 
   const KdsItemRow({super.key, required this.orderId, required this.item});
+
+  @override
+  State<KdsItemRow> createState() => _KdsItemRowState();
+}
+
+class _KdsItemRowState extends State<KdsItemRow> {
+  Timer? _slaTimer;
+
+  OrderItem get item => widget.item;
+  String get orderId => widget.orderId;
+
+  bool get _needsSlaTimer =>
+      item.kdsStatus == KdsStatus.fired ||
+      item.kdsStatus == KdsStatus.preparing;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant KdsItemRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTimer();
+  }
+
+  void _syncTimer() {
+    if (_needsSlaTimer && _slaTimer == null) {
+      _slaTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!_needsSlaTimer && _slaTimer != null) {
+      _slaTimer?.cancel();
+      _slaTimer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _slaTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

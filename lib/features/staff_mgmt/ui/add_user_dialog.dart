@@ -34,8 +34,30 @@ class _AddUserDialogState extends State<AddUserDialog> {
 
   bool get isEditMode => widget.user != null;
 
+  List<UserRole> _allowedRolesFor(UserRole currentRole) {
+    final roles = switch (currentRole) {
+      UserRole.superAdmin => List<UserRole>.from(UserRole.values),
+      UserRole.owner =>
+        UserRole.values.where((r) => r != UserRole.superAdmin).toList(),
+      _ =>
+        UserRole.values
+            .where((r) => r != UserRole.superAdmin && r != UserRole.owner)
+            .toList(),
+    };
+    if (isEditMode && !roles.contains(widget.user!.role)) {
+      roles.add(widget.user!.role);
+    }
+    return roles;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    final currentRole = authState is AuthVerified
+        ? authState.role
+        : UserRole.staff;
+    final allowedRoles = _allowedRolesFor(currentRole);
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
@@ -185,7 +207,7 @@ class _AddUserDialogState extends State<AddUserDialog> {
                           vertical: 12,
                         ),
                       ),
-                      items: UserRole.values
+                      items: allowedRoles
                           .map(
                             (role) => DropdownMenuItem(
                               value: role,
@@ -305,6 +327,7 @@ class _AddUserDialogState extends State<AddUserDialog> {
       }
 
       final authService = context.read<AuthService>();
+      final userCubit = context.read<UserCubit>();
       final result = await authService.createStaffAccount(
         email: values['email'] as String,
         name: values['name'] as String,
@@ -321,7 +344,7 @@ class _AddUserDialogState extends State<AddUserDialog> {
           dailyWage: paymentType == PaymentType.dailyWage ? salary : 0,
           monthlySalary: paymentType == PaymentType.monthlySalary ? salary : 0,
         );
-        await context.read<UserCubit>().addUser(userWithSalary);
+        await userCubit.addUser(userWithSalary);
 
         if (mounted) {
           context.pop();
@@ -332,7 +355,7 @@ class _AddUserDialogState extends State<AddUserDialog> {
             ),
           );
         }
-      } else {
+      } else if (mounted) {
         setState(() {
           _isLoading = false;
           _errorMessage = result.errorMessage;

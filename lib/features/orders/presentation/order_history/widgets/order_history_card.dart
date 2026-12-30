@@ -174,9 +174,9 @@ class OrderHistoryCard extends StatelessWidget {
 
   Widget _buildBody() {
     final appliedOffer = order.appliedOfferId != null
-        ? allOffers.firstWhere(
-            (o) => o.id == order.appliedOfferId,
-            orElse: () => null as dynamic,
+        ? allOffers.cast<Offer?>().firstWhere(
+            (o) => o?.id == order.appliedOfferId,
+            orElse: () => null,
           )
         : null;
 
@@ -390,12 +390,32 @@ class OrderHistoryCard extends StatelessWidget {
                   onPressed: onRemoveOffer,
                 ),
               ),
+            if (!isBilled && order.status != OrderStatus.served)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 14,
+                      color: Colors.orange.shade700,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Some items are still unserved',
+                      style: AppDesign.bodySmall.copyWith(
+                        color: Colors.orange.shade700,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             PremiumButton.primary(
               label: isBilled ? 'Add Payment' : 'Generate Bill',
               isFullWidth: true,
-              onPressed: (isBilled || order.status == OrderStatus.served)
-                  ? (isBilled ? onAddPayment : onGenerateBill)
-                  : null,
+              onPressed: isBilled ? onAddPayment : onGenerateBill,
             ),
           ],
           if (order.status != OrderStatus.cancelled &&

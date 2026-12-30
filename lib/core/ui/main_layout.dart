@@ -39,10 +39,10 @@ class MainLayout extends StatelessWidget {
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     // Get current auth state
-    final authState = context.read<AuthCubit>().state;
+    final authState = context.watch<AuthCubit>().state;
     final UserRole role = (authState is AuthVerified)
         ? authState.role
-        : UserRole.owner;
+        : UserRole.staff;
     final String hotelId = (authState is AuthVerified) ? authState.hotelId : '';
     final isSuperAdmin = role == UserRole.superAdmin;
 
