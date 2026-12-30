@@ -21,6 +21,7 @@ class OrderHistoryCard extends StatelessWidget {
   final VoidCallback onGenerateBill;
   final VoidCallback onAddPayment;
   final VoidCallback onCancelOrder;
+  final VoidCallback? onMarkServed;
 
   const OrderHistoryCard({
     super.key,
@@ -37,6 +38,7 @@ class OrderHistoryCard extends StatelessWidget {
     required this.onGenerateBill,
     required this.onAddPayment,
     required this.onCancelOrder,
+    this.onMarkServed,
   });
 
   @override
@@ -352,84 +354,157 @@ class OrderHistoryCard extends StatelessWidget {
         order.paymentStatus == PaymentStatus.paid ||
         order.paymentStatus == PaymentStatus.partiallyPaid ||
         order.paymentStatus == PaymentStatus.toRoom;
+    final canTransact =
+        order.status != OrderStatus.cancelled &&
+        (order.paymentStatus == PaymentStatus.pending ||
+            order.paymentStatus == PaymentStatus.billed);
+    final isReadyToServe =
+        order.status == OrderStatus.ready && onMarkServed != null;
+    final canModifyPending =
+        order.status != OrderStatus.cancelled &&
+        order.paymentStatus == PaymentStatus.pending;
+
+    final menuItems = <PopupMenuEntry<String>>[
+      if (isReadyToServe && canTransact)
+        PopupMenuItem(
+          value: 'bill_or_pay',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(isBilled ? Icons.payments : Icons.receipt_long),
+            title: Text(isBilled ? 'Add Payment' : 'Generate Bill'),
+          ),
+        ),
+      if (canModifyPending)
+        PopupMenuItem(
+          value: 'apply_offer',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.local_offer),
+            title: Text(
+              order.appliedOfferId != null ? 'Change Offer' : 'Apply Offer',
+            ),
+          ),
+        ),
+      if (canModifyPending && order.appliedOfferId != null)
+        const PopupMenuItem(
+          value: 'remove_offer',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.delete_outline, color: Colors.red),
+            title: Text('Remove Offer', style: TextStyle(color: Colors.red)),
+          ),
+        ),
+      if (canModifyPending)
+        const PopupMenuItem(
+          value: 'cancel_order',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.cancel, color: Colors.red),
+            title: Text('Cancel Order', style: TextStyle(color: Colors.red)),
+          ),
+        ),
+    ];
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         children: [
-          PremiumButton.outline(
-            label: 'View Details',
-            icon: Icons.info_outline,
-            isFullWidth: true,
-            onPressed: onViewDetails,
-          ),
-          const SizedBox(height: 12),
-          if (order.status != OrderStatus.cancelled &&
-              (order.paymentStatus == PaymentStatus.pending ||
-                  order.paymentStatus == PaymentStatus.billed)) ...[
-            if (order.paymentStatus == PaymentStatus.pending)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: PremiumButton.outline(
-                  label: order.appliedOfferId != null
-                      ? 'Change Offer'
-                      : 'Apply Offer',
-                  icon: Icons.local_offer,
-                  isFullWidth: true,
-                  onPressed: onApplyOffer,
-                ),
-              ),
-            if (order.paymentStatus == PaymentStatus.pending &&
-                order.appliedOfferId != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: PremiumButton.danger(
-                  label: 'Remove Offer',
-                  icon: Icons.delete_outline,
-                  isFullWidth: true,
-                  onPressed: onRemoveOffer,
-                ),
-              ),
-            if (!isBilled && order.status != OrderStatus.served)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 14,
-                      color: Colors.orange.shade700,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Some items are still unserved',
-                      style: AppDesign.bodySmall.copyWith(
-                        color: Colors.orange.shade700,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            PremiumButton.primary(
-              label: isBilled ? 'Add Payment' : 'Generate Bill',
-              isFullWidth: true,
-              onPressed: isBilled ? onAddPayment : onGenerateBill,
-            ),
-          ],
-          if (order.status != OrderStatus.cancelled &&
-              order.paymentStatus == PaymentStatus.pending)
+          if (canTransact &&
+              !isBilled &&
+              !isReadyToServe &&
+              order.status != OrderStatus.served)
             Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: PremiumButton.danger(
-                label: 'Cancel Order',
-                onPressed: onCancelOrder,
-                isFullWidth: true,
-                icon: Icons.cancel,
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 14,
+                    color: Colors.orange.shade700,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Some items are still unserved',
+                    style: AppDesign.bodySmall.copyWith(
+                      color: Colors.orange.shade700,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: isReadyToServe
+                    ? ElevatedButton.icon(
+                        onPressed: onMarkServed,
+                        icon: const Icon(Icons.room_service),
+                        label: const Text('Mark Served'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green.shade700,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      )
+                    : canTransact
+                        ? PremiumButton.primary(
+                            label: isBilled ? 'Add Payment' : 'Generate Bill',
+                            isFullWidth: true,
+                            onPressed:
+                                isBilled ? onAddPayment : onGenerateBill,
+                          )
+                        : PremiumButton.outline(
+                            label: 'View Details',
+                            icon: Icons.info_outline,
+                            isFullWidth: true,
+                            onPressed: onViewDetails,
+                          ),
+              ),
+              if (isReadyToServe || canTransact) ...[
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: onViewDetails,
+                  tooltip: 'View Details',
+                ),
+              ],
+              if (menuItems.isNotEmpty)
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'More Actions',
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'bill_or_pay':
+                        if (isBilled) {
+                          onAddPayment();
+                        } else {
+                          onGenerateBill();
+                        }
+                        break;
+                      case 'apply_offer':
+                        onApplyOffer();
+                        break;
+                      case 'remove_offer':
+                        onRemoveOffer();
+                        break;
+                      case 'cancel_order':
+                        onCancelOrder();
+                        break;
+                    }
+                  },
+                  itemBuilder: (_) => menuItems,
+                ),
+            ],
+          ),
         ],
       ),
     );

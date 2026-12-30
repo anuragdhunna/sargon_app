@@ -98,6 +98,14 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 decimal: true,
               ),
             ),
+            if (_selectedMethod != PaymentMethod.billToRoom) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: _buildQuickAmountChips(),
+              ),
+            ],
             const SizedBox(height: 16),
             const Text(
               'Payment Method',
@@ -133,19 +141,21 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _refController,
-              decoration: InputDecoration(
-                labelText: 'Reference / Note',
-                hintText: 'e.g., Transaction ID, Card digits',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+            if (_selectedMethod != PaymentMethod.cash) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _refController,
+                decoration: InputDecoration(
+                  labelText: 'Reference / Note',
+                  hintText: 'e.g., Transaction ID, Card digits',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: AppDesign.neutral50,
                 ),
-                filled: true,
-                fillColor: AppDesign.neutral50,
               ),
-            ),
+            ],
             if (_selectedMethod == PaymentMethod.billToRoom) ...[
               const SizedBox(height: 16),
               const Text(
@@ -388,5 +398,29 @@ class _PaymentDialogState extends State<PaymentDialog> {
         ),
       ],
     );
+  }
+
+  List<Widget> _buildQuickAmountChips() {
+    final remaining = widget.bill.remainingBalance;
+    final presets = <double>[500, 1000, 2000]
+        .where((amt) => amt < remaining)
+        .toList();
+
+    return [
+      ActionChip(
+        label: Text('Exact (₹${remaining.toStringAsFixed(0)})'),
+        onPressed: () {
+          _amountController.text = remaining.toStringAsFixed(2);
+        },
+      ),
+      ...presets.map(
+        (amt) => ActionChip(
+          label: Text('₹${amt.toStringAsFixed(0)}'),
+          onPressed: () {
+            _amountController.text = amt.toStringAsFixed(2);
+          },
+        ),
+      ),
+    ];
   }
 }

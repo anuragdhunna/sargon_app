@@ -16,6 +16,7 @@ import 'package:hotel_manager/features/staff_mgmt/ui/customer_analytics_screen.d
 import 'package:hotel_manager/features/rooms/ui/rooms_screen.dart';
 import 'package:hotel_manager/features/inventory/stock/presentation/inventory_screen.dart';
 import 'package:hotel_manager/features/staff_mgmt/ui/owner_management_screen.dart';
+import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
 import 'package:hotel_manager/features/orders/presentation/order_taking/ui/order_taking_screen.dart';
 import 'package:hotel_manager/features/orders/presentation/kitchen/ui/kitchen_screen.dart';
 import 'package:hotel_manager/features/orders/presentation/order_history/ui/order_history_screen.dart';
@@ -202,6 +203,7 @@ class MainLayout extends StatelessWidget {
     bool isDesktop,
   ) {
     final selectedIndex = _getSelectedIndex(location, destinations);
+    final readyCount = _getReadyOrderCount(context);
 
     return Scaffold(
       body: Row(
@@ -223,7 +225,7 @@ class MainLayout extends StatelessWidget {
                       destinations: destinations
                           .map(
                             (d) => NavigationRailDestination(
-                              icon: Icon(d.icon),
+                              icon: _buildNavIcon(d, readyCount),
                               label: Text(d.label),
                             ),
                           )
@@ -281,13 +283,40 @@ class MainLayout extends StatelessWidget {
               items: destinations
                   .map(
                     (d) => BottomNavigationBarItem(
-                      icon: Icon(d.icon),
+                      icon: _buildNavIcon(d, readyCount),
                       label: d.label,
                     ),
                   )
                   .toList(),
             ),
     );
+  }
+
+  int _getReadyOrderCount(BuildContext context) {
+    try {
+      final orderState = context.watch<OrderCubit>().state;
+      if (orderState is OrderLoaded) {
+        return orderState.orders
+            .where((o) => o.status == OrderStatus.ready)
+            .length;
+      }
+    } catch (_) {
+      // OrderCubit may not be mounted in isolated contexts.
+    }
+    return 0;
+  }
+
+  Widget _buildNavIcon(NavDestination destination, int readyCount) {
+    final isOrdersHistory = destination.route == OrderHistoryScreen.routeName;
+    if (isOrdersHistory && readyCount > 0) {
+      return Badge(
+        label: Text(readyCount.toString()),
+        backgroundColor: Colors.green,
+        textColor: Colors.white,
+        child: Icon(destination.icon),
+      );
+    }
+    return Icon(destination.icon);
   }
 
   List<NavDestination> _getDestinationsForRole(UserRole role) {
@@ -449,9 +478,19 @@ class MainLayout extends StatelessWidget {
       case UserRole.waiter:
         return const [
           NavDestination(
+            icon: Icons.table_restaurant,
+            label: 'Tables',
+            route: TableDashboardScreen.routeName,
+          ),
+          NavDestination(
             icon: Icons.restaurant_menu,
             label: 'Order',
             route: OrderTakingScreen.routeName,
+          ),
+          NavDestination(
+            icon: Icons.receipt_long,
+            label: 'Orders',
+            route: OrderHistoryScreen.routeName,
           ),
           NavDestination(
             icon: Icons.access_time,

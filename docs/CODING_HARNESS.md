@@ -8,11 +8,12 @@
 ## 1. Pre-Read Protocol (Save Tokens First)
 
 Before opening raw files or running broad searches:
-1. **Query the graph first:** `graphify query "<concept>"` (or `graphify explain "<symbol>"` / `graphify path "<A>" "<B>"`). Only grep when verifying an exact literal or line number.
-2. **Read `ARCHITECTURE.md` headers only** (`grep -n '^#' ARCHITECTURE.md`) and jump to the relevant section.
-3. **Check `graphify-out/GRAPH_REPORT.md` top summary** (lines 1–100) for freshness commit and community hubs.
-4. **Never scan 20 files to "get oriented."** Read only the exact files on the edit path plus their direct callers/tests.
-5. **After code changes:** run `graphify update .` (AST-only, zero API cost).
+1. **Open [`docs/QUICK_LINKS.md`](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/QUICK_LINKS.md) first** for 1-lookup links to routes, feature screens/cubits, models, and `lib/component/`.
+2. **Query the graph:** `graphify query "<concept>"` (or `graphify explain "<symbol>"` / `graphify path "<A>" "<B>"`). Only grep when verifying an exact literal or line number.
+3. **Read `ARCHITECTURE.md` headers only** (`grep -n '^#' ARCHITECTURE.md`) and jump to the relevant section.
+4. **Check `graphify-out/GRAPH_REPORT.md` top summary** (lines 1–100) for freshness commit and community hubs.
+5. **Never scan 20 files to "get oriented."** Read only the exact files on the edit path plus their direct callers/tests.
+6. **After code changes:** run `graphify update .` (AST-only, zero API cost) and regenerate `docs/QUICK_LINKS.md` when adding screens, cubits, models, or components.
 
 ---
 
@@ -32,20 +33,18 @@ Before opening raw files or running broad searches:
 
 ---
 
-## 3. Token-Efficient Verification
+## 3. Token-Efficient Verification (Python Harness)
 
-Always run the compact verifier instead of dumping raw Flutter logs:
+All harness scripts live in `scripts/harness/` (Python 3 stdlib only, zero installs):
 
-```bash
-./scripts/verify.sh
-```
+| Script | Purpose |
+| :--- | :--- |
+| `python3 scripts/harness/preflight.py` | **One-command gate:** runs `audit_gaps.py --changed` + `verify.py` (supports `--test <path>`). |
+| `python3 scripts/harness/verify.py` | Compact `flutter analyze --no-pub` (counts + error/warning lines) and `flutter test --no-pub -r compact` (optional `--test <path>`). Exits non-zero on error/failure. |
+| `python3 scripts/harness/audit_gaps.py` | Fast static scanner (<1s): >400/500 lines, `null as dynamic`, empty `onPressed`, hardcoded `'default'`/`'persona_hotel'`, `BuildContext`-after-`await` heuristic, and untested Cubits/Models. Pass `--changed` for `git diff` only. |
+| `python3 scripts/harness/quick_links.py` | Regenerates [`docs/QUICK_LINKS.md`](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/QUICK_LINKS.md) with clickable `file://` links to routes, screens, cubits, models, and components. |
 
-What it does:
-- Runs `flutter analyze --no-pub`, prints **only** `error / warning / info` counts (plus actual error/warning lines if non-zero).
-- Runs `flutter test --no-pub -r compact` and prints a concise summary (or failure lines if non-zero).
-- Exits non-zero if analysis has errors or any test fails.
-
-For single-feature iteration, target one file/dir first (`flutter test --no-pub -r compact test/features/<module>/`), then run `./scripts/verify.sh` once before finishing.
+For single-feature iteration, target one file/dir first (`python3 scripts/harness/verify.py --test test/features/<module>/`), then run `python3 scripts/harness/preflight.py` once before finishing. (`./scripts/verify.sh` remains available as a shell wrapper.)
 
 ---
 

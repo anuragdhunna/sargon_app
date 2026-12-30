@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
+import 'package:hotel_manager/features/billing/ui/billing_screen.dart';
+import 'package:hotel_manager/features/orders/presentation/order_history/ui/order_history_screen.dart';
 import 'package:hotel_manager/features/orders/presentation/order_taking/ui/order_taking_screen.dart';
 import '../../../core/models/models.dart';
 import '../../../theme/app_design.dart';
@@ -105,11 +107,15 @@ class TableDashboardScreen extends StatelessWidget {
             SizedBox(height: 16),
             Text('Quick Tips:', style: TextStyle(fontWeight: FontWeight.bold)),
             Text(
-              '• Tap a table to open Order Taking.',
+              '• Tap an available table to open Order Taking.',
               style: TextStyle(height: 1.5),
             ),
             Text(
-              '• Long Press for Manager Actions (Force Clear, etc.)',
+              '• Tap occupied, billed, or cleaning tables for quick actions.',
+              style: TextStyle(height: 1.5),
+            ),
+            Text(
+              '• Long Press (Managers) for table status overrides.',
               style: TextStyle(height: 1.5),
             ),
           ],
@@ -239,6 +245,7 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
 
                   return _TableTile(
                     table: table,
+                    tableOrders: tableOrders,
                     activeOrder: activeOrder,
                     totalAmount: totalAmount,
                   );
@@ -388,14 +395,40 @@ class _FilterChip extends StatelessWidget {
 
 class _TableTile extends StatelessWidget {
   final TableEntity table;
+  final List<Order> tableOrders;
   final Order? activeOrder;
   final double totalAmount;
 
   const _TableTile({
     required this.table,
+    this.tableOrders = const [],
     this.activeOrder,
     this.totalAmount = 0,
   });
+
+  bool get _hasReadyOrder =>
+      tableOrders.any((o) => o.status == OrderStatus.ready);
+
+  bool _canManageTables(BuildContext context) {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is! AuthVerified) return false;
+    return [
+      UserRole.owner,
+      UserRole.manager,
+      UserRole.superAdmin,
+    ].contains(authState.role);
+  }
+
+  void _markTableClean(BuildContext context) {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthVerified) {
+      context.read<TableCubit>().updateTableStatus(
+        authState.hotelId,
+        table.id,
+        TableStatus.available,
+      );
+    }
+  }
 
   Color _getStatusColor() {
     switch (table.status) {
@@ -415,6 +448,8 @@ class _TableTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final statusColor = _getStatusColor();
+    final hasReady = _hasReadyOrder;
+    final borderColor = hasReady ? Colors.green : statusColor.withOpacity(0.3);
     final duration = activeOrder != null
         ? DateTime.now().difference(activeOrder!.timestamp)
         : null;
@@ -422,23 +457,25 @@ class _TableTile extends StatelessWidget {
 
     return InkWell(
       onTap: () {
-        if (table.status == TableStatus.cleaning) {
-          context.push(ChecklistListScreen.routeName);
+        if (table.status == TableStatus.available ||
+            table.status == TableStatus.reserved) {
+          context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
           return;
         }
-        context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
+        _showTableQuickActions(context);
       },
       onLongPress: () {
+        if (!_canManageTables(context)) return;
         _showManagerActions(context);
       },
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: statusColor.withOpacity(0.3), width: 2),
+          border: Border.all(color: borderColor, width: 2),
           boxShadow: [
             BoxShadow(
-              color: statusColor.withOpacity(0.1),
+              color: (hasReady ? Colors.green : statusColor).withOpacity(0.12),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -454,7 +491,7 @@ class _TableTile extends StatelessWidget {
               height: 4,
               child: Container(
                 decoration: BoxDecoration(
-                  color: statusColor,
+                  color: hasReady ? Colors.green : statusColor,
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(16),
                   ),
@@ -470,13 +507,35 @@ class _TableTile extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        table.tableCode,
-                        style: AppDesign.titleLarge.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          table.tableCode,
+                          style: AppDesign.titleLarge.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (duration != null)
+                      if (hasReady)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.green,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'READY',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )
+                      else if (duration != null)
                         Text(
                           durationStr,
                           style: AppDesign.bodySmall.copyWith(
@@ -499,6 +558,15 @@ class _TableTile extends StatelessWidget {
                           'Pax: ${activeOrder!.paxCount}',
                           style: AppDesign.bodySmall,
                         ),
+                        if (hasReady && duration != null) ...[
+                          const Spacer(),
+                          Text(
+                            durationStr,
+                            style: AppDesign.bodySmall.copyWith(
+                              color: AppDesign.neutral500,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -528,10 +596,8 @@ class _TableTile extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: PremiumButton.outline(
-                          label: 'Checklist',
-                          onPressed: () {
-                            context.push(ChecklistListScreen.routeName);
-                          },
+                          label: 'Mark Clean',
+                          onPressed: () => _markTableClean(context),
                           isFullWidth: true,
                         ),
                       ),
@@ -542,6 +608,122 @@ class _TableTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  void _showTableQuickActions(BuildContext context) {
+    final readyOrders = tableOrders
+        .where((o) => o.status == OrderStatus.ready)
+        .toList();
+
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      'Table ${table.tableCode}',
+                      style: AppDesign.titleMedium.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      table.status.displayName,
+                      style: AppDesign.bodySmall.copyWith(
+                        color: _getStatusColor(),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (table.status == TableStatus.cleaning) ...[
+                ListTile(
+                  leading: const Icon(Icons.check_circle, color: Colors.green),
+                  title: const Text('Mark Clean'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _markTableClean(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.checklist,
+                    color: AppDesign.primaryStart,
+                  ),
+                  title: const Text('Open Checklists'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context.push(ChecklistListScreen.routeName);
+                  },
+                ),
+              ] else ...[
+                if (readyOrders.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(Icons.room_service, color: Colors.green),
+                    title: Text(
+                      readyOrders.length == 1
+                          ? 'Mark Served'
+                          : 'Mark Served (${readyOrders.length})',
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      final orderCubit = context.read<OrderCubit>();
+                      for (final order in readyOrders) {
+                        orderCubit.updateStatus(order.id, OrderStatus.served);
+                      }
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.add_circle_outline,
+                    color: AppDesign.primaryStart,
+                  ),
+                  title: const Text('Add Round'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.receipt_long,
+                    color: AppDesign.neutral700,
+                  ),
+                  title: const Text('View Orders'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context.go(OrderHistoryScreen.routeName);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.payment, color: Colors.orange),
+                  title: Text(
+                    table.status == TableStatus.billed
+                        ? 'Take Payment'
+                        : 'Generate Bill',
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    final tableNum = Uri.encodeComponent(table.tableCode);
+                    context.push(
+                      '${BillingScreen.routeName}?tableId=${table.id}&tableNumber=$tableNum',
+                      extra: tableOrders,
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 

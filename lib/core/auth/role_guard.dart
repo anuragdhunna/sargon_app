@@ -187,7 +187,7 @@ class RoleGuard {
       case UserRole.frontDesk:
         return DashboardScreen.routeName;
       case UserRole.waiter:
-        return OrderTakingScreen.routeName;
+        return TableDashboardScreen.routeName;
       case UserRole.chef:
         return KitchenScreen.routeName;
       case UserRole.housekeeping:

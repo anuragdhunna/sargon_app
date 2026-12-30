@@ -113,18 +113,28 @@ class OrderSelectionHeader extends StatelessWidget {
   }
 
   Widget _buildTableDropdown() {
-    final availableTables = tables
+    final selectableTables = tables
         .where(
-          (t) => t.status == TableStatus.available || t.id == selectedTableId,
+          (t) =>
+              t.status == TableStatus.available ||
+              t.status == TableStatus.occupied ||
+              t.status == TableStatus.billed ||
+              t.id == selectedTableId,
         )
         .toList();
 
-    // Sort tables so suggested ones (fit for pax) come first
-    availableTables.sort((a, b) {
-      bool aFits = a.minCapacity <= paxCount && a.maxCapacity >= paxCount;
-      bool bFits = b.minCapacity <= paxCount && b.maxCapacity >= paxCount;
-      if (aFits && !bFits) return -1;
-      if (!aFits && bFits) return 1;
+    // Sort: available tables fitting pax first, then other available, then occupied/billed
+    selectableTables.sort((a, b) {
+      final aAvailable = a.status == TableStatus.available;
+      final bAvailable = b.status == TableStatus.available;
+      if (aAvailable && !bAvailable) return -1;
+      if (!aAvailable && bAvailable) return 1;
+      if (aAvailable && bAvailable) {
+        final aFits = a.minCapacity <= paxCount && a.maxCapacity >= paxCount;
+        final bFits = b.minCapacity <= paxCount && b.maxCapacity >= paxCount;
+        if (aFits && !bFits) return -1;
+        if (!aFits && bFits) return 1;
+      }
       return a.tableCode.compareTo(b.tableCode);
     });
 
@@ -132,17 +142,35 @@ class OrderSelectionHeader extends StatelessWidget {
       name: 'tableId',
       label: 'Table No.*',
       initialValue: selectedTableId,
-      items: availableTables.map((t) {
-        bool fits = t.minCapacity <= paxCount && t.maxCapacity >= paxCount;
+      items: selectableTables.map((t) {
+        final isAvailable = t.status == TableStatus.available;
+        final fits = t.minCapacity <= paxCount && t.maxCapacity >= paxCount;
+        final label = isAvailable
+            ? t.tableCode
+            : '${t.tableCode} • ${t.status.displayName}';
+        final statusColor = t.status == TableStatus.occupied
+            ? Colors.orange.shade800
+            : (t.status == TableStatus.billed
+                  ? Colors.indigo.shade700
+                  : AppDesign.neutral700);
         return DropdownMenuItem(
           value: t.id,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(t.tableCode),
-              if (fits)
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isAvailable ? null : statusColor,
+                    fontWeight: isAvailable ? FontWeight.normal : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (isAvailable && fits)
                 const Icon(Icons.star, size: 12, color: Colors.orange)
-              else
+              else if (isAvailable)
                 Text(
                   '(${t.maxCapacity})',
                   style: const TextStyle(fontSize: 10, color: Colors.grey),

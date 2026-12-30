@@ -14,7 +14,6 @@ import 'package:hotel_manager/core/services/database_service.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/apply_offer_dialog.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/order_detail_dialog.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/payment_dialog.dart';
-import 'package:hotel_manager/features/billing/ui/widgets/customer_details_dialog.dart';
 
 import '../cubit/order_history_cubit.dart';
 import '../cubit/order_history_state.dart';
@@ -124,6 +123,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                   ),
                   onStatusChanged: (s) => cubit.updateFilters(
                     selectedStatus: s,
+                    clearStatus: s == null,
                     allOrders: allOrders,
                   ),
                   onUnpaidToggle: (u) => cubit.updateFilters(
@@ -229,6 +229,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                 onGenerateBill: () => _generateBill(context, order),
                 onAddPayment: () => _showPaymentDialog(context, bill!),
                 onCancelOrder: () => _cancelOrder(context, order),
+                onMarkServed: () => _markOrderServed(context, order),
               );
             },
           );
@@ -440,6 +441,35 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     );
   }
 
+  Future<void> _markOrderServed(BuildContext context, Order order) async {
+    final orderCubit = context.read<OrderCubit>();
+    final unservedItemIds = order.items
+        .where(
+          (i) =>
+              i.kdsStatus != KdsStatus.served &&
+              i.kdsStatus != KdsStatus.cancelled,
+        )
+        .map((i) => i.id)
+        .toList();
+
+    if (unservedItemIds.isNotEmpty) {
+      await orderCubit.batchUpdateItemKdsStatus(
+        order.id,
+        unservedItemIds,
+        KdsStatus.served,
+      );
+    } else {
+      await orderCubit.updateStatus(order.id, OrderStatus.served);
+    }
+
+    if (context.mounted) {
+      CustomSnackbar.showSuccess(
+        context,
+        'Table ${order.tableNumber} marked as served!',
+      );
+    }
+  }
+
   Future<void> _generateBill(BuildContext context, Order order) async {
     final billingState = context.read<BillingCubit>().state;
     if (billingState is! BillingLoaded || billingState.taxRules.isEmpty) {
@@ -448,7 +478,6 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     }
 
     String? finalCustomerId = order.customerId;
-    Customer? linkedCustomer;
 
     if (order.bookingId != null && order.customerId == null) {
       try {
@@ -467,16 +496,6 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       } catch (e) {
         debugPrint('Error fetching booking: $e');
       }
-    } else if (order.customerId == null) {
-      await showDialog(
-        context: context,
-        builder: (context) => CustomerDetailsDialog(
-          onConfirm: (customer) {
-            linkedCustomer = customer;
-          },
-        ),
-      );
-      finalCustomerId = linkedCustomer?.id;
     }
 
     if (!context.mounted) return;

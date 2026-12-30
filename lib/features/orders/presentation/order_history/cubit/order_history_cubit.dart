@@ -9,20 +9,32 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
   void updateFilters({
     bool? showOnlyUnpaid,
     String? selectedStatus,
+    bool clearStatus = false,
     String? selectedTableId,
     String? customerQuery,
     DateTime? startDate,
     DateTime? endDate,
     List<Order>? allOrders,
   }) {
-    final newState = state.copyWith(
-      showOnlyUnpaid: showOnlyUnpaid,
-      selectedStatus: selectedStatus,
-      selectedTableId: selectedTableId,
-      customerQuery: customerQuery,
-      startDate: startDate,
-      endDate: endDate,
-    );
+    final newState = clearStatus
+        ? OrderHistoryState(
+            showOnlyUnpaid: showOnlyUnpaid ?? state.showOnlyUnpaid,
+            selectedStatus: null,
+            selectedTableId: selectedTableId ?? state.selectedTableId,
+            customerQuery: customerQuery ?? state.customerQuery,
+            startDate: startDate ?? state.startDate,
+            endDate: endDate ?? state.endDate,
+            initialBookingId: state.initialBookingId,
+            filteredOrders: state.filteredOrders,
+          )
+        : state.copyWith(
+            showOnlyUnpaid: showOnlyUnpaid,
+            selectedStatus: selectedStatus,
+            selectedTableId: selectedTableId,
+            customerQuery: customerQuery,
+            startDate: startDate,
+            endDate: endDate,
+          );
 
     if (allOrders != null) {
       applyFilters(allOrders, newState);
@@ -38,6 +50,7 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
 
   void applyFilters(List<Order> allOrders, [OrderHistoryState? currentState]) {
     final s = currentState ?? state;
+    final query = s.customerQuery.trim().toLowerCase();
 
     final filtered = allOrders.where((o) {
       final matchesUnpaid =
@@ -47,10 +60,10 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
       final matchesTable =
           s.selectedTableId == null || o.tableId == s.selectedTableId;
       final matchesCustomer =
-          s.customerQuery.isEmpty ||
-          (o.guestName?.toLowerCase().contains(s.customerQuery.toLowerCase()) ??
-              false) ||
-          (o.phone?.contains(s.customerQuery) ?? false);
+          query.isEmpty ||
+          (o.guestName?.toLowerCase().contains(query) ?? false) ||
+          (o.phone?.toLowerCase().contains(query) ?? false) ||
+          o.tableNumber.toLowerCase().contains(query);
       final matchesDate =
           (s.startDate == null || o.timestamp.isAfter(s.startDate!)) &&
           (s.endDate == null ||

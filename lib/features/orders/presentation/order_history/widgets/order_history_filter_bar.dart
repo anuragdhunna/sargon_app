@@ -42,7 +42,7 @@ class OrderHistoryFilterBar extends StatelessWidget {
               Expanded(
                 child: TextField(
                   decoration: InputDecoration(
-                    hintText: 'Search Customer/Phone...',
+                    hintText: 'Search Table/Customer/Phone...',
                     prefixIcon: const Icon(Icons.search),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -92,10 +92,19 @@ class OrderHistoryFilterBar extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               FilterChip(
+                label: const Text('Ready'),
+                selected: selectedStatus == OrderStatus.ready.name,
+                onSelected: (selected) =>
+                    onStatusChanged(selected ? OrderStatus.ready.name : null),
+                selectedColor: Colors.green.withValues(alpha: 0.15),
+                checkmarkColor: Colors.green,
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
                 label: const Text('Unpaid'),
                 selected: showOnlyUnpaid,
                 onSelected: onUnpaidToggle,
-                selectedColor: AppDesign.primaryStart.withOpacity(0.1),
+                selectedColor: AppDesign.primaryStart.withValues(alpha: 0.1),
                 checkmarkColor: AppDesign.primaryStart,
               ),
             ],

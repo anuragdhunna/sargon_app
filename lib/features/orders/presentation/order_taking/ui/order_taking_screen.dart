@@ -8,15 +8,16 @@ import 'package:hotel_manager/features/orders/presentation/order_history/ui/orde
 import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:hotel_manager/features/table_mgmt/logic/table_cubit.dart';
 import 'package:hotel_manager/features/table_mgmt/logic/table_state.dart';
+import 'package:hotel_manager/features/orders/presentation/widgets/menu_item_card.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/order_item_dialog.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/order_selection_header.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/category_filter_chips.dart';
+import 'package:hotel_manager/features/table_mgmt/ui/table_dashboard_screen.dart';
 import 'package:hotel_manager/component/buttons/premium_button.dart';
 import 'package:hotel_manager/features/settings/data/repositories/settings_repository.dart';
 
 import '../cubit/order_taking_cubit.dart';
 import '../cubit/order_taking_state.dart';
-import '../widgets/order_menu_grid.dart';
 import '../widgets/order_taking_cart_sheet.dart';
 import '../widgets/order_guest_info.dart';
 import '../widgets/order_taking_fab.dart';
@@ -98,13 +99,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
                   selectedCategory: state.selectedCategory,
                   onCategorySelected: cubit.updateCategory,
                 ),
-                Expanded(
-                  child: OrderMenuGrid(
-                    items: state.filteredItems,
-                    onItemTap: (item) =>
-                        _showAddToOrderDialog(context, cubit, item),
-                  ),
-                ),
+                Expanded(child: _buildMenuGrid(context, cubit, state)),
               ],
             ),
             floatingActionButton: state.cart.isNotEmpty
@@ -165,6 +160,98 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
         );
       },
     );
+  }
+
+  Widget _buildMenuGrid(
+    BuildContext context,
+    OrderTakingCubit cubit,
+    OrderTakingState state,
+  ) {
+    final items = state.filteredItems;
+    if (items.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.search_off, size: 48, color: AppDesign.neutral400),
+            const SizedBox(height: 16),
+            Text(
+              'No items found',
+              style: AppDesign.bodyLarge.copyWith(color: AppDesign.neutral500),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth > 1200
+            ? 5
+            : (constraints.maxWidth > 600 ? 3 : 2);
+
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            childAspectRatio: 0.88,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final qtyInCart = state.cart
+                .where((c) => c.menuItemId == item.id)
+                .fold<int>(0, (sum, c) => sum + c.quantity);
+            return MenuItemCard(
+              item: item,
+              quantityInCart: qtyInCart,
+              onTap: () => _quickAddItem(cubit, item),
+              onQuickAdd: () => _quickAddItem(cubit, item),
+              onQuickRemove: () => _quickRemoveItem(cubit, item),
+              onEdit: () => _showAddToOrderDialog(context, cubit, item),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  CourseType _inferCourse(MenuCategory category) {
+    switch (category) {
+      case MenuCategory.starter:
+        return CourseType.starters;
+      case MenuCategory.mainCourse:
+        return CourseType.mains;
+      case MenuCategory.dessert:
+        return CourseType.desserts;
+      case MenuCategory.drink:
+      case MenuCategory.alcohol:
+        return CourseType.drinks;
+    }
+  }
+
+  void _quickAddItem(OrderTakingCubit cubit, MenuItem item) {
+    cubit.addToCart(item, 1, null, _inferCourse(item.category));
+  }
+
+  void _quickRemoveItem(OrderTakingCubit cubit, MenuItem item) {
+    final cart = cubit.state.cart;
+    // Prefer decrementing an un-noted item first
+    int idx = cart.lastIndexWhere(
+      (i) => i.menuItemId == item.id && (i.notes == null || i.notes!.isEmpty),
+    );
+    if (idx == -1) {
+      idx = cart.lastIndexWhere((i) => i.menuItemId == item.id);
+    }
+    if (idx == -1) return;
+    final entry = cart[idx];
+    if (entry.quantity > 1) {
+      cubit.updateCartItem(idx, entry.quantity - 1, entry.notes);
+    } else {
+      cubit.removeFromCart(entry);
+    }
   }
 
   void _showAddToOrderDialog(
@@ -288,7 +375,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     }
     final hotelId = authState.hotelId;
 
-    // Merge Check
+    // Auto-merge into active pending order for this table without blocking dialog
     final existingOrders = orderCubit.getOrdersForTable(tableId);
     final hasActiveOrder = existingOrders.any(
       (o) =>
@@ -297,41 +384,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
           o.paymentStatus != PaymentStatus.paid,
     );
 
-    bool shouldProceed = true;
-    if (hasActiveOrder) {
-      shouldProceed =
-          await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: Row(
-                children: [
-                  Icon(Icons.merge_type, color: AppDesign.primaryStart),
-                  const SizedBox(width: 12),
-                  const Text('Merge Order?'),
-                ],
-              ),
-              content: Text(
-                'Add these items to the existing order for $tableNumber?',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                PremiumButton.primary(
-                  label: 'Merge Order',
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                ),
-              ],
-            ),
-          ) ??
-          false;
-    }
-
-    if (!shouldProceed || !mounted) return;
+    if (!mounted) return;
 
     // Room info
     String? guestName;
@@ -378,13 +431,20 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     orderCubit.addOrder(order);
 
     if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
     Navigator.pop(context); // Close sheet
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Text(
-          hasActiveOrder ? 'Items added! 👨‍🍳' : 'Order sent! 👨‍🍳',
+          hasActiveOrder ? 'Added to $tableNumber' : 'Order sent to $tableNumber',
         ),
         backgroundColor: Colors.green,
+        action: SnackBarAction(
+          label: 'Tables',
+          textColor: Colors.white,
+          onPressed: () => router.go(TableDashboardScreen.routeName),
+        ),
       ),
     );
     cubit.clearCart();

@@ -5,6 +5,8 @@ import 'package:hotel_manager/theme/app_design.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/orders/presentation/widgets/order_cart_item.dart';
 import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
+import 'package:hotel_manager/features/table_mgmt/logic/table_cubit.dart';
+import 'package:hotel_manager/features/table_mgmt/logic/table_state.dart';
 import 'package:hotel_manager/features/billing/ui/billing_screen.dart';
 import 'package:hotel_manager/component/buttons/premium_button.dart';
 
@@ -47,15 +49,6 @@ class OrderTakingCartSheet extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // Edit button for whole order (waiter can add more items)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('Add More Items'),
-              onPressed: () => Navigator.pop(context),
-            ),
-          ),
           // Handle
           Center(
             child: Container(
@@ -80,18 +73,9 @@ class OrderTakingCartSheet extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                Row(
-                  children: [
-                    TextButton.icon(
-                      icon: const Icon(Icons.edit),
-                      label: const Text('Edit Order'),
-                      onPressed: () {},
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
@@ -244,11 +228,25 @@ class OrderTakingCartSheet extends StatelessWidget {
                                 label: 'Review & Generate Bill',
                                 isFullWidth: true,
                                 onPressed: () {
-                                  String tableNumber = orderType == 'Table'
-                                      ? 'Table $selectedTableId'
-                                      : 'Room $selectedRoom';
+                                  String tableNumber = 'Room $selectedRoom';
+                                  if (orderType == 'Table') {
+                                    final tableState = context
+                                        .read<TableCubit>()
+                                        .state;
+                                    if (tableState is TableLoaded) {
+                                      final matches = tableState.tables.where(
+                                        (t) => t.id == selectedTableId,
+                                      );
+                                      tableNumber = matches.isNotEmpty
+                                          ? matches.first.tableCode
+                                          : selectedTableId!;
+                                    } else {
+                                      tableNumber =
+                                          existingOrders.first.tableNumber;
+                                    }
+                                  }
                                   context.push(
-                                    '${BillingScreen.routeName}?tableId=$tableId&tableNumber=$tableNumber',
+                                    '${BillingScreen.routeName}?tableId=$tableId&tableNumber=${Uri.encodeComponent(tableNumber)}',
                                     extra: existingOrders,
                                   );
                                 },
