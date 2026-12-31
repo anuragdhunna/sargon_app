@@ -310,6 +310,31 @@ service cloud.firestore {
         allow delete: if belongsToHotel(hotelId) && isAdminOrManager();
       }
 
+      // --- Reservations & Waitlist ---
+      match /reservations/{docId} {
+        allow read, create, update: if belongsToHotel(hotelId) && hasAnyRole(['superAdmin', 'owner', 'manager', 'frontDesk', 'waiter']);
+        allow delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+      match /waitlist/{docId} {
+        allow read, create, update: if belongsToHotel(hotelId) && hasAnyRole(['superAdmin', 'owner', 'manager', 'frontDesk', 'waiter']);
+        allow delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+
+      // --- Shift Closing & Cash Reconciliation ---
+      match /cash_shifts/{docId} {
+        allow read, create, update: if belongsToHotel(hotelId) && hasAnyRole(['superAdmin', 'owner', 'manager', 'frontDesk', 'waiter']);
+        allow delete: if belongsToHotel(hotelId) && isAdminOrManager();
+      }
+
+      // --- Guest Feedback (public QR create; manager+ read/update; owner+ delete) ---
+      match /feedback/{docId} {
+        allow create: if request.resource.data.hotelId == hotelId &&
+          request.resource.data.rating >= 1 &&
+          request.resource.data.rating <= 5;
+        allow read, update: if belongsToHotel(hotelId) && isAdminOrManager();
+        allow delete: if belongsToHotel(hotelId) && isOwnerOrSuperAdmin();
+      }
+
       // --- Tenant Audit Logs (immutable) ---
       match /audit_logs/{docId} {
         allow read: if belongsToHotel(hotelId) && isAdminOrManager();

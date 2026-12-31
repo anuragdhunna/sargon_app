@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import '../../../../core/models/models.dart';
@@ -137,10 +138,58 @@ class EventCubit extends Cubit<EventState> {
         return;
       }
       await _repository.saveEvent(event);
+      await _upsertCustomerFromGuest(
+        hotelId: event.hotelId,
+        name: event.guestName,
+        phone: event.guestPhone,
+      );
     } catch (e) {
       emit(
         state.copyWith(status: EventStatusType.error, message: e.toString()),
       );
+    }
+  }
+
+  Future<void> _upsertCustomerFromGuest({
+    required String hotelId,
+    required String name,
+    required String phone,
+  }) async {
+    final normalized = phone.replaceAll(RegExp(r'\D'), '');
+    if (hotelId.isEmpty || normalized.isEmpty) return;
+    try {
+      final col = FirebaseFirestore.instance
+          .collection('hotels')
+          .doc(hotelId)
+          .collection('customers');
+      final snap = await col.get();
+      final exists = snap.docs.any((doc) {
+        final existing = (doc.data()['phone']?.toString() ?? '').replaceAll(
+          RegExp(r'\D'),
+          '',
+        );
+        return existing.isNotEmpty && existing == normalized;
+      });
+      if (exists) return;
+
+      final ref = col.doc();
+      final now = DateTime.now();
+      final trimmedName = name.trim();
+      final customer = Customer(
+        id: ref.id,
+        hotelId: hotelId,
+        name: trimmedName.isEmpty ? 'Guest' : trimmedName,
+        phone: normalized,
+        lastVisit: now,
+        totalBookings: 1,
+        totalSpent: 0.0,
+        createdOn: now,
+        updatedOn: now,
+        isDeleted: false,
+      );
+      await ref.set(customer.toJson());
+    } catch (_) {
+      // Best-effort CRM sync: never fail event save.
     }
   }
 

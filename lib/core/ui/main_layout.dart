@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -61,6 +63,10 @@ class _MainLayoutBody extends StatelessWidget {
 
     // Get current auth state
     final authState = context.watch<AuthCubit>().state;
+    // Allow unauthenticated public QR guest feedback without loading the staff shell.
+    if (location.split('?').first == '/feedback' && authState is! AuthVerified) {
+      return child;
+    }
     final UserRole role = (authState is AuthVerified)
         ? authState.role
         : UserRole.staff;
@@ -267,11 +273,12 @@ class _MainLayoutBody extends StatelessWidget {
               child: Stack(
                 children: [
                   Positioned.fill(child: child),
-                  Positioned(
-                    top: isDesktop ? 12 : null,
-                    bottom: isDesktop ? null : _mobileGuideBottomOffset(location),
-                    right: isDesktop ? 16 : 12,
-                    child: ScreenGuideButton(route: location),
+                  Positioned.fill(
+                    child: _DraggableScreenGuide(
+                      route: location,
+                      isDesktop: isDesktop,
+                      bottomOffset: _mobileGuideBottomOffset(location),
+                    ),
                   ),
                 ],
               ),
@@ -302,6 +309,10 @@ class _MainLayoutBody extends StatelessWidget {
       BillingScreen.routeName,
       '/events',
       '/settings/halls',
+      '/reservations',
+      '/food-costing',
+      '/shift-closing',
+      '/feedback',
     ];
     final hasBottomControl = fabRoutes.any((r) => location.startsWith(r));
     return hasBottomControl ? 88.0 : 14.0;
@@ -740,6 +751,26 @@ class _MainLayoutBody extends StatelessWidget {
             label: 'Loyalty',
             route: LoyaltyManagementScreen.routeName,
           ),
+          const NavDestination(
+            icon: Icons.event_seat,
+            label: 'Reservations',
+            route: '/reservations',
+          ),
+          const NavDestination(
+            icon: Icons.calculate_outlined,
+            label: 'Food Costing',
+            route: '/food-costing',
+          ),
+          const NavDestination(
+            icon: Icons.point_of_sale,
+            label: 'Shift Closing',
+            route: '/shift-closing',
+          ),
+          const NavDestination(
+            icon: Icons.rate_review_outlined,
+            label: 'Feedback',
+            route: '/feedback',
+          ),
         ];
       case UserRole.frontDesk:
         return const [
@@ -782,6 +813,21 @@ class _MainLayoutBody extends StatelessWidget {
             icon: Icons.access_time,
             label: 'Attendance',
             route: AttendanceScreen.routeName,
+          ),
+          NavDestination(
+            icon: Icons.event_seat,
+            label: 'Reservations',
+            route: '/reservations',
+          ),
+          NavDestination(
+            icon: Icons.point_of_sale,
+            label: 'Shift Closing',
+            route: '/shift-closing',
+          ),
+          NavDestination(
+            icon: Icons.rate_review_outlined,
+            label: 'Feedback',
+            route: '/feedback',
           ),
         ];
       case UserRole.housekeeping:
@@ -829,6 +875,16 @@ class _MainLayoutBody extends StatelessWidget {
             label: 'Attendance',
             route: AttendanceScreen.routeName,
           ),
+          NavDestination(
+            icon: Icons.event_seat,
+            label: 'Reservations',
+            route: '/reservations',
+          ),
+          NavDestination(
+            icon: Icons.point_of_sale,
+            label: 'Shift Closing',
+            route: '/shift-closing',
+          ),
         ];
       case UserRole.chef:
         return const [
@@ -841,6 +897,11 @@ class _MainLayoutBody extends StatelessWidget {
             icon: Icons.inventory,
             label: 'Inventory',
             route: InventoryScreen.routeName,
+          ),
+          NavDestination(
+            icon: Icons.calculate_outlined,
+            label: 'Food Costing',
+            route: '/food-costing',
           ),
           NavDestination(
             icon: Icons.checklist,
@@ -923,4 +984,91 @@ class NavDestination {
     required this.label,
     required this.route,
   });
+}
+
+class _DraggableScreenGuide extends StatefulWidget {
+  const _DraggableScreenGuide({
+    required this.route,
+    required this.isDesktop,
+    required this.bottomOffset,
+  });
+
+  final String route;
+  final bool isDesktop;
+  final double bottomOffset;
+
+  @override
+  State<_DraggableScreenGuide> createState() => _DraggableScreenGuideState();
+}
+
+class _DraggableScreenGuideState extends State<_DraggableScreenGuide> {
+  static const double _guideWidth = 96.0;
+  static const double _guideHeight = 40.0;
+  static const double _edgePadding = 8.0;
+
+  Offset? _guideOffset;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxLeft = math.max(
+          _edgePadding,
+          constraints.maxWidth - _guideWidth - _edgePadding,
+        );
+        final maxTop = math.max(
+          _edgePadding,
+          constraints.maxHeight - _guideHeight - _edgePadding,
+        );
+
+        final defaultOffset = Offset(
+          (constraints.maxWidth - _guideWidth - (widget.isDesktop ? 16.0 : 12.0))
+              .clamp(_edgePadding, maxLeft),
+          (widget.isDesktop
+                  ? 12.0
+                  : constraints.maxHeight - _guideHeight - widget.bottomOffset)
+              .clamp(_edgePadding, maxTop),
+        );
+
+        final clampedOffset = _guideOffset == null
+            ? null
+            : Offset(
+                _guideOffset!.dx.clamp(_edgePadding, maxLeft),
+                _guideOffset!.dy.clamp(_edgePadding, maxTop),
+              );
+
+        final guide = GestureDetector(
+          onPanUpdate: (details) {
+            final current = clampedOffset ?? defaultOffset;
+            final next = current + details.delta;
+            setState(() {
+              _guideOffset = Offset(
+                next.dx.clamp(_edgePadding, maxLeft),
+                next.dy.clamp(_edgePadding, maxTop),
+              );
+            });
+          },
+          child: ScreenGuideButton(route: widget.route),
+        );
+
+        return Stack(
+          children: [
+            if (clampedOffset != null)
+              Positioned(
+                left: clampedOffset.dx,
+                top: clampedOffset.dy,
+                child: guide,
+              )
+            else
+              Positioned(
+                top: widget.isDesktop ? 12 : null,
+                bottom: widget.isDesktop ? null : widget.bottomOffset,
+                right: widget.isDesktop ? 16 : 12,
+                child: guide,
+              ),
+          ],
+        );
+      },
+    );
+  }
 }

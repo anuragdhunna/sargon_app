@@ -26,6 +26,8 @@ import '../widgets/order_taking_fab.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 
+enum _DrinkFilter { drinks, alcohol, nonAlcoholic }
+
 class OrderTakingScreen extends StatefulWidget {
   final String? tableId;
   final String? roomId;
@@ -40,6 +42,8 @@ class OrderTakingScreen extends StatefulWidget {
 
 class _OrderTakingScreenState extends State<OrderTakingScreen> {
   final TextEditingController _orderNotesController = TextEditingController();
+  DietaryType? _selectedDietary;
+  _DrinkFilter? _selectedDrinkFilter;
 
   @override
   void initState() {
@@ -102,6 +106,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
                   selectedCategory: state.selectedCategory,
                   onCategorySelected: cubit.updateCategory,
                 ),
+                _buildDietaryFilterChips(cubit),
                 Expanded(child: _buildMenuGrid(context, cubit, state, lang)),
               ],
             ),
@@ -165,13 +170,136 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     );
   }
 
+  Widget _buildDietaryFilterChips(OrderTakingCubit cubit) {
+    const options = <(DietaryType?, String, Color?)>[
+      (null, 'All', null),
+      (DietaryType.veg, 'Veg', AppDesign.success),
+      (DietaryType.nonVeg, 'Non-Veg', AppDesign.error),
+      (DietaryType.eggiterian, 'Egg', AppDesign.warning),
+    ];
+    const drinkOptions = <(_DrinkFilter, String, IconData, Color)>[
+      (_DrinkFilter.drinks, 'Drinks', Icons.local_cafe_outlined, AppDesign.info),
+      (
+        _DrinkFilter.nonAlcoholic,
+        'Non-Alcoholic',
+        Icons.local_drink_outlined,
+        AppDesign.success,
+      ),
+      (
+        _DrinkFilter.alcohol,
+        'Alcohol',
+        Icons.local_bar_outlined,
+        AppDesign.warning,
+      ),
+    ];
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        children: [
+          for (final (type, label, dotColor) in options)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                avatar: dotColor == null
+                    ? null
+                    : Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                label: Text(label),
+                selected: _selectedDietary == type,
+                onSelected: (_) => setState(() => _selectedDietary = type),
+                visualDensity: VisualDensity.compact,
+                selectedColor: (dotColor ?? AppDesign.primaryStart).withValues(
+                  alpha: 0.16,
+                ),
+                showCheckmark: false,
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  color: _selectedDietary == type
+                      ? (dotColor ?? AppDesign.primaryStart)
+                      : AppDesign.neutral600,
+                  fontWeight: _selectedDietary == type
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                ),
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.only(right: 8, top: 6, bottom: 6),
+            child: VerticalDivider(width: 1, color: AppDesign.neutral300),
+          ),
+          for (final (filter, label, icon, color) in drinkOptions)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                avatar: Icon(
+                  icon,
+                  size: 14,
+                  color: _selectedDrinkFilter == filter
+                      ? color
+                      : AppDesign.neutral500,
+                ),
+                label: Text(label),
+                selected: _selectedDrinkFilter == filter,
+                onSelected: (selected) {
+                  setState(
+                    () => _selectedDrinkFilter = selected ? filter : null,
+                  );
+                  if (selected && cubit.state.selectedCategory != null) {
+                    cubit.updateCategory(null);
+                  }
+                },
+                visualDensity: VisualDensity.compact,
+                selectedColor: color.withValues(alpha: 0.16),
+                showCheckmark: false,
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  color: _selectedDrinkFilter == filter
+                      ? color
+                      : AppDesign.neutral600,
+                  fontWeight: _selectedDrinkFilter == filter
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMenuGrid(
     BuildContext context,
     OrderTakingCubit cubit,
     OrderTakingState state,
     AppLanguage lang,
   ) {
-    final items = state.filteredItems;
+    var items = state.filteredItems;
+    if (_selectedDietary != null) {
+      items = items
+          .where((item) => item.dietaryType == _selectedDietary)
+          .toList();
+    }
+    if (_selectedDrinkFilter != null) {
+      items = items
+          .where(
+            (item) => switch (_selectedDrinkFilter!) {
+              _DrinkFilter.drinks =>
+                item.category == MenuCategory.drink ||
+                    item.category == MenuCategory.alcohol,
+              _DrinkFilter.alcohol => item.category == MenuCategory.alcohol,
+              _DrinkFilter.nonAlcoholic => item.category == MenuCategory.drink,
+            },
+          )
+          .toList();
+    }
     if (items.isEmpty) {
       return Center(
         child: Column(

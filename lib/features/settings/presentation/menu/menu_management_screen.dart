@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hotel_manager/core/models/restaurant_models.dart';
 import 'package:hotel_manager/core/services/database_service.dart';
 import 'package:hotel_manager/features/settings/data/repositories/settings_repository.dart';
@@ -28,7 +29,16 @@ class MenuManagementScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
-      appBar: AppBar(title: const Text('Menu Management')),
+      appBar: AppBar(
+        title: const Text('Menu Management'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.calculate_outlined),
+            tooltip: 'Food Costing',
+            onPressed: () => context.push('/food-costing'),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(

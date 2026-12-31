@@ -85,7 +85,29 @@ Agents MUST automatically apply the matching skill **without waiting for the use
 
 ---
 
-## 5b. Session Lessons Learned (Permanent Guardrails)
+## 5b. Pre-Feature Edge-Case Checklist (Permanent)
+
+Invoked automatically via `using-superpowers` / `brainstorming` **BEFORE** coding any feature:
+
+1. **Never auto-fill business dates** — keep date/time empty & mandatory via `AppDateTimePicker`.
+2. **Guard time-sensitive actions** — block seating future-date reservations; block closing unstarted shifts.
+3. **Confirmation dialogs** on irreversible/state-changing actions (Seat, Cancel, No-Show, Delete).
+4. **Money math edge cases** — advances, overpayments, partial refunds, cancellation policy, × quantity discounts, `billToRoom` exclusion, cancelled-item billing exclusion.
+5. **Anti-fraud & role isolation** — public QR feedback vs internal staff read-only inbox; never let staff submit fake ratings.
+6. **Reuse UI & i18n** — always reuse `lib/component/` widgets (for theme-ability) + `AppStrings.langOf(context)` (`en`/`hi`/`pa`).
+7. **FAB / bottom-bar overlap** — check `ScreenGuideButton` offset in `_mobileGuideBottomOffset` (`lib/core/ui/main_layout.dart`).
+8. **Dietary filters on menus & ordering** — expose `Veg` / `Non-Veg` / `Egg` / `Vegan` filter chips wherever guests or staff browse/order food.
+9. **Reason picker on cancellations/removals** — every cancellation/removal must offer 1-tap suggestion chips + custom reason (`ReasonPickerDialog`).
+10. **Reservation `No-Show` time guard** — never allow `No-Show` before the scheduled reservation time.
+11. **Waitlist table assignment** — waitlist `Seat` must explicitly assign an available table (best-fit suggested) and occupy it.
+12. **Loss-making menu item guard** — block saving menu items where `cost > price` and provide a 1-tap Edit link from Food Costing.
+13. **Numeric input UX** — use `hint: '0'` (never stuck `'0'` value), clear on focus, and never lose focus on rebuild.
+14. **Draggable floating helpers** — floating helper buttons (`Guide`) must be user-draggable and clamped to viewport bounds.
+15. **Scannable QR codes for guest links** — guest-facing self-service links (feedback, menus) must show a scannable **QR code**, not just raw URL text.
+
+---
+
+## 5c. Session Lessons Learned (Permanent Guardrails)
 
 Every time a real bug class is fixed, add a fast check in `scripts/harness/audit_gaps.py` (or `scenario_check.py`) and log it here:
 

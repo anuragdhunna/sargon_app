@@ -175,6 +175,26 @@ class RoleGuard {
           UserRole.frontDesk,
         ].contains(role);
 
+      case '/reservations':
+      case '/shift-closing':
+        return [
+          UserRole.manager,
+          UserRole.frontDesk,
+          UserRole.waiter,
+        ].contains(role);
+
+      case '/food-costing':
+        return [
+          UserRole.manager,
+          UserRole.chef,
+        ].contains(role);
+
+      case '/feedback':
+        return [
+          UserRole.manager,
+          UserRole.frontDesk,
+        ].contains(role);
+
       default:
         // Folio route uses parameters, need prefix check
         if (route.startsWith('/folio/')) {

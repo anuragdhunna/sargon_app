@@ -50,6 +50,10 @@ import 'package:hotel_manager/features/notifications/presentation/notification_s
 import 'package:hotel_manager/features/customer_ordering/presentation/screens/cart_screen.dart';
 import 'package:hotel_manager/features/customer_ordering/presentation/screens/order_confirmation_screen.dart';
 import 'package:hotel_manager/features/customer_ordering/presentation/screens/menu_screen.dart';
+import 'package:hotel_manager/features/reservations/presentation/reservations_screen.dart';
+import 'package:hotel_manager/features/inventory/stock/presentation/food_costing_screen.dart';
+import 'package:hotel_manager/features/billing/ui/shift_closing_screen.dart';
+import 'package:hotel_manager/features/feedback/presentation/feedback_screen.dart';
 import 'package:hotel_manager/core/models/models.dart';
 
 /// Auth state notifier for GoRouter refresh
@@ -96,7 +100,8 @@ GoRouter createRouter(AuthCubit authCubit) {
           isLoginRoute ||
           location == '/customer/menu' ||
           location == '/customer/cart' ||
-          location == '/customer/order-confirmation';
+          location == '/customer/order-confirmation' ||
+          location == '/feedback';
 
       debugPrint('🚀 Router Redirect: $location (Auth: $isAuthenticated)');
 
@@ -306,6 +311,22 @@ GoRouter createRouter(AuthCubit authCubit) {
           GoRoute(
             path: '/notifications',
             builder: (context, state) => const NotificationScreen(),
+          ),
+          GoRoute(
+            path: '/reservations',
+            builder: (context, state) => const ReservationsScreen(),
+          ),
+          GoRoute(
+            path: '/food-costing',
+            builder: (context, state) => const FoodCostingScreen(),
+          ),
+          GoRoute(
+            path: '/shift-closing',
+            builder: (context, state) => const ShiftClosingScreen(),
+          ),
+          GoRoute(
+            path: '/feedback',
+            builder: (context, state) => const FeedbackScreen(),
           ),
           GoRoute(
             path: '/events',

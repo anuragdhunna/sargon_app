@@ -25,7 +25,7 @@ import 'package:hotel_manager/theme/app_design.dart';
 ///   onChanged: (value) => print(value),
 /// )
 /// ```
-class AppTextField extends StatelessWidget {
+class AppTextField extends StatefulWidget {
   // FormBuilder mode parameters (backward compatible with CustomTextField)
   final String? name; // If provided, uses FormBuilder mode
   final String? label; // FormBuilder label
@@ -85,9 +85,62 @@ class AppTextField extends StatelessWidget {
   bool get isFormBuilderMode => name != null;
 
   @override
+  State<AppTextField> createState() => _AppTextFieldState();
+}
+
+class _AppTextFieldState extends State<AppTextField> {
+  FocusNode? _internalFocusNode;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_internalFocusNode ??= FocusNode());
+
+  bool get _isNumericKeyboard {
+    final kt = widget.keyboardType;
+    return kt != null && kt.index == TextInputType.number.index;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _effectiveFocusNode.addListener(_handleFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant AppTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      final oldNode = oldWidget.focusNode ?? _internalFocusNode;
+      oldNode?.removeListener(_handleFocusChange);
+      if (widget.focusNode != null && _internalFocusNode != null) {
+        _internalFocusNode!.dispose();
+        _internalFocusNode = null;
+      }
+      _effectiveFocusNode.addListener(_handleFocusChange);
+    }
+  }
+
+  @override
+  void dispose() {
+    _effectiveFocusNode.removeListener(_handleFocusChange);
+    _internalFocusNode?.dispose();
+    super.dispose();
+  }
+
+  void _handleFocusChange() {
+    if (!_effectiveFocusNode.hasFocus || !_isNumericKeyboard) return;
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final trimmed = ctrl.text.trim();
+    if (trimmed == '0' || trimmed == '0.0' || trimmed == '0.00') {
+      ctrl.clear();
+      widget.onChanged?.call('');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final effectiveLabel = label ?? labelText;
-    final effectiveHint = hint ?? hintText;
+    final effectiveLabel = widget.label ?? widget.labelText;
+    final effectiveHint = widget.hint ?? widget.hintText;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,7 +156,7 @@ class AppTextField extends StatelessWidget {
           ),
           const SizedBox(height: AppDesign.space2),
         ],
-        if (isFormBuilderMode)
+        if (widget.isFormBuilderMode)
           _buildFormBuilderField(effectiveHint)
         else
           _buildRegularField(effectiveHint),
@@ -113,42 +166,42 @@ class AppTextField extends StatelessWidget {
 
   Widget _buildFormBuilderField(String? hintText) {
     return FormBuilderTextField(
-      name: name!,
-      controller: controller,
-      obscureText: obscureText,
-      keyboardType: keyboardType,
-      validator: validator,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      initialValue: initialValue,
-      inputFormatters: inputFormatters,
-      enabled: enabled,
-      readOnly: readOnly,
-      focusNode: focusNode,
-      textInputAction: textInputAction,
-      onTap: onTap,
+      name: widget.name!,
+      controller: widget.controller,
+      obscureText: widget.obscureText,
+      keyboardType: widget.keyboardType,
+      validator: widget.validator,
+      maxLines: widget.maxLines,
+      maxLength: widget.maxLength,
+      initialValue: widget.initialValue,
+      inputFormatters: widget.inputFormatters,
+      enabled: widget.enabled,
+      readOnly: widget.readOnly,
+      focusNode: _effectiveFocusNode,
+      textInputAction: widget.textInputAction,
+      onTap: widget.onTap,
       style: AppDesign.bodyMedium,
       decoration: _buildInputDecoration(hintText),
-      onChanged: onChanged,
+      onChanged: widget.onChanged,
     );
   }
 
   Widget _buildRegularField(String? hintText) {
     return TextFormField(
-      controller: controller,
-      initialValue: initialValue,
-      onChanged: onChanged,
-      validator: validator,
-      obscureText: obscureText,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      inputFormatters: inputFormatters,
-      enabled: enabled,
-      readOnly: readOnly,
-      focusNode: focusNode,
-      textInputAction: textInputAction,
-      onTap: onTap,
+      controller: widget.controller,
+      initialValue: widget.initialValue,
+      onChanged: widget.onChanged,
+      validator: widget.validator,
+      obscureText: widget.obscureText,
+      keyboardType: widget.keyboardType,
+      maxLines: widget.maxLines,
+      maxLength: widget.maxLength,
+      inputFormatters: widget.inputFormatters,
+      enabled: widget.enabled,
+      readOnly: widget.readOnly,
+      focusNode: _effectiveFocusNode,
+      textInputAction: widget.textInputAction,
+      onTap: widget.onTap,
       style: AppDesign.bodyMedium,
       decoration: _buildInputDecoration(hintText),
     );
@@ -158,13 +211,13 @@ class AppTextField extends StatelessWidget {
     return InputDecoration(
       hintText: hintText,
       hintStyle: AppDesign.bodyMedium.copyWith(color: AppDesign.neutral400),
-      prefixIcon: prefixIcon != null
-          ? Icon(prefixIcon, color: AppDesign.neutral500, size: 20)
+      prefixIcon: widget.prefixIcon != null
+          ? Icon(widget.prefixIcon, color: AppDesign.neutral500, size: 20)
           : null,
-      suffixIcon: suffixIcon,
-      counterText: maxLength != null ? '' : null,
+      suffixIcon: widget.suffixIcon,
+      counterText: widget.maxLength != null ? '' : null,
       filled: true,
-      fillColor: enabled ? AppDesign.neutral50 : AppDesign.neutral100,
+      fillColor: widget.enabled ? AppDesign.neutral50 : AppDesign.neutral100,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: AppDesign.space3,
         vertical: AppDesign.space3,

@@ -53,6 +53,11 @@ class TableDashboardScreen extends StatelessWidget {
         iconTheme: const IconThemeData(color: AppDesign.neutral900),
         actions: [
           IconButton(
+            icon: const Icon(Icons.event_seat_outlined, color: AppDesign.primaryStart),
+            onPressed: () => context.go('/reservations'),
+            tooltip: 'Reservations',
+          ),
+          IconButton(
             icon: const Icon(Icons.info_outline, color: AppDesign.primaryStart),
             onPressed: () => _showTablesGuide(context, lang),
             tooltip: 'Floor Plan Guide',
@@ -133,11 +138,7 @@ class TableDashboardScreen extends StatelessWidget {
             SizedBox(height: 16),
             Text('Quick Tips:', style: TextStyle(fontWeight: FontWeight.bold)),
             Text(
-              '• Tap an available table to open Order Taking.',
-              style: TextStyle(height: 1.5),
-            ),
-            Text(
-              '• Tap occupied, billed, or cleaning tables for quick actions.',
+              '• Tap any table for quick actions (Take Order, Reserve Table, Bill).',
               style: TextStyle(height: 1.5),
             ),
             Text(
@@ -495,8 +496,7 @@ class _TableTile extends StatelessWidget {
 
     return InkWell(
       onTap: () {
-        if (table.status == TableStatus.available ||
-            table.status == TableStatus.reserved) {
+        if (table.status == TableStatus.reserved) {
           context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
           return;
         }
@@ -684,7 +684,30 @@ class _TableTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (table.status == TableStatus.cleaning) ...[
+              if (table.status == TableStatus.available) ...[
+                ListTile(
+                  leading: const Icon(
+                    Icons.add_circle_outline,
+                    color: AppDesign.primaryStart,
+                  ),
+                  title: const Text('Take Order'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.event_seat_outlined,
+                    color: Colors.indigo,
+                  ),
+                  title: const Text('Reserve Table'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context.go('/reservations');
+                  },
+                ),
+              ] else if (table.status == TableStatus.cleaning) ...[
                 ListTile(
                   leading: const Icon(Icons.check_circle, color: Colors.green),
                   title: Text(AppStrings.t(lang, 'markClean')),

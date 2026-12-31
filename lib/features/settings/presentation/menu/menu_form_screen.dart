@@ -2,9 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
+import 'package:hotel_manager/component/cards/app_card.dart';
+import 'package:hotel_manager/core/models/inventory_models.dart';
 import 'package:hotel_manager/core/models/restaurant_models.dart';
+import 'package:hotel_manager/features/inventory/stock/logic/inventory_cubit.dart';
+import 'package:hotel_manager/features/inventory/stock/logic/inventory_state.dart';
+import 'package:hotel_manager/theme/app_design.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hotel_manager/component/buttons/premium_button.dart';
 import 'package:hotel_manager/component/inputs/app_text_field.dart';
@@ -54,6 +60,7 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
   void initState() {
     super.initState();
     _storageService = widget.storageService ?? ImageStorageService();
+    _priceController.addListener(_onPriceChanged);
     if (widget.existingItem != null) {
       final item = widget.existingItem!;
       _nameController.text = item.name;
@@ -68,8 +75,13 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
     }
   }
 
+  void _onPriceChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _priceController.removeListener(_onPriceChanged);
     _nameController.dispose();
     _descController.dispose();
     _priceController.dispose();
@@ -88,6 +100,23 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
     }
   }
 
+  double _computeIngredientCost(BuildContext context) {
+    List<InventoryItem> inventory = const [];
+    try {
+      final state = context.read<InventoryCubit>().state;
+      if (state is InventoryLoaded) inventory = state.items;
+    } catch (_) {
+      return 0;
+    }
+    final invById = {for (final item in inventory) item.id: item};
+    double total = 0;
+    for (final ing in _recipe) {
+      final inv = invById[ing.inventoryItemId];
+      if (inv != null) total += ing.quantity * inv.pricePerUnit;
+    }
+    return total;
+  }
+
   void _save() async {
     if (_formKey.currentState?.saveAndValidate() ?? false) {
       // 1. Validate Recipe
@@ -98,6 +127,18 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
             content: Text('Please add at least 1 ingredient to track inventory'),
             backgroundColor: Colors.redAccent,
           ),
+        );
+        return;
+      }
+
+      // 2. Block saving loss-making menu items
+      final sellingPrice = double.tryParse(_priceController.text) ?? 0.0;
+      final ingredientCost = _computeIngredientCost(context);
+      if (ingredientCost > sellingPrice) {
+        final msg =
+            'Selling price (₹${sellingPrice.toStringAsFixed(0)}) is below ingredient cost (₹${ingredientCost.toStringAsFixed(0)}). Increase price or adjust recipe.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: AppDesign.error),
         );
         return;
       }
@@ -354,6 +395,12 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
                   ),
                 ),
 
+              const SizedBox(height: 16),
+              _LiveCostingCard(
+                recipe: _recipe,
+                sellingPrice: double.tryParse(_priceController.text) ?? 0.0,
+              ),
+
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
@@ -368,6 +415,135 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _LiveCostingCard extends StatelessWidget {
+  const _LiveCostingCard({
+    required this.recipe,
+    required this.sellingPrice,
+  });
+
+  final List<RecipeIngredient> recipe;
+  final double sellingPrice;
+
+  List<InventoryItem> _readInventory(BuildContext context) {
+    try {
+      final state = context.watch<InventoryCubit>().state;
+      if (state is InventoryLoaded) return state.items;
+    } catch (_) {
+      // Fallback when InventoryCubit is absent or not loaded.
+    }
+    return const [];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inventory = _readInventory(context);
+    final invById = {for (final item in inventory) item.id: item};
+    double ingredientCost = 0;
+    for (final ing in recipe) {
+      final inv = invById[ing.inventoryItemId];
+      if (inv != null) ingredientCost += ing.quantity * inv.pricePerUnit;
+    }
+    final grossProfit = sellingPrice - ingredientCost;
+    final foodCostPct =
+        sellingPrice > 0 ? (ingredientCost / sellingPrice) * 100 : 0.0;
+    final costColor = foodCostPct > 35
+        ? AppDesign.error
+        : foodCostPct >= 30
+        ? AppDesign.warning
+        : AppDesign.success;
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppDesign.space3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.calculate_outlined, size: 18),
+              const SizedBox(width: AppDesign.space2),
+              Text(
+                'Live Costing',
+                style: AppDesign.titleSmall.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppDesign.space3),
+          Wrap(
+            spacing: AppDesign.space4,
+            runSpacing: AppDesign.space2,
+            children: [
+              _CostStat(
+                label: 'Ingredient Cost',
+                value: '₹${ingredientCost.toStringAsFixed(0)}',
+              ),
+              _CostStat(
+                label: 'Selling Price',
+                value: '₹${sellingPrice.toStringAsFixed(0)}',
+              ),
+              _CostStat(
+                label: 'Gross Profit',
+                value: '₹${grossProfit.toStringAsFixed(0)}',
+                color: grossProfit >= 0 ? AppDesign.success : AppDesign.error,
+              ),
+              _CostStat(
+                label: 'Food Cost %',
+                value: '${foodCostPct.toStringAsFixed(1)}%',
+                color: costColor,
+              ),
+            ],
+          ),
+          if (ingredientCost > sellingPrice) ...[
+            const SizedBox(height: AppDesign.space3),
+            Text(
+              'Selling price (₹${sellingPrice.toStringAsFixed(0)}) is below ingredient cost (₹${ingredientCost.toStringAsFixed(0)}). Increase price or adjust recipe.',
+              style: AppDesign.bodySmall.copyWith(
+                color: AppDesign.error,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CostStat extends StatelessWidget {
+  const _CostStat({
+    required this.label,
+    required this.value,
+    this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: AppDesign.labelSmall.copyWith(color: AppDesign.neutral500),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: AppDesign.bodyMedium.copyWith(
+            fontWeight: FontWeight.w600,
+            color: color ?? AppDesign.neutral900,
+          ),
+        ),
+      ],
     );
   }
 }

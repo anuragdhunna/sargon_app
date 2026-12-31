@@ -94,6 +94,10 @@ Before creating a new file, check if the functionality belongs to an existing mo
 | **customers** | CRM, analytics, spending history | Active |
 | **events** | Private Event Management, halls, POs, incidents | **Refactored**: Modular screen (< 400 lines) with dedicated staff, vendor PO, incident, and pricing widgets |
 | **customer_ordering** | Customer-facing menu browsing and self-ordering via QR code or web | **New**: Menu browsing, cart management, order placement, KDS integration, table assignment |
+| **reservations** | Table reservations & walk-in waitlist (`/reservations`) | **New**: Time/pax booking, overlap check, smart table fit, waitlist ETA |
+| **inventory/food_costing** | Food costing & menu engineering (`/food-costing`) | **New**: Dish cost, gross profit, food-cost %, Stars/Plowhorses/Puzzles/Dogs |
+| **billing/shift_closing** | Shift closing & cash reconciliation (`/shift-closing`) | **New**: Opening/expected/counted cash, variance reason, manager sign-off |
+| **feedback** | QR guest feedback & low-rating alerts (`/feedback`) | **New**: Public 1–5 star QR submission, manager review & low-rating alerts |
 
 ### Order Module Features (Production-Ready)
 - **Order Taking**: Refactored to Clean Architecture with dedicated `OrderTakingCubit`. Features responsive menu grid, category filtering, search, and reactive cart management.
@@ -375,6 +379,7 @@ Skills are governed by `.agents/rules/auto_skills.md` and automatically invoked 
 
 For in-depth module-by-module documentation, multi-entrypoint workflows, and visual graphs:
 - **Master Knowledge Index**: [docs/modules/INDEX.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/modules/INDEX.md)
+- **Firestore Database Schema Map**: [docs/DATABASE_SCHEMA_MAP.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/DATABASE_SCHEMA_MAP.md)
 - **Events Module Task Tracker**: [docs/EVENTS_TASK_TRACKER.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/EVENTS_TASK_TRACKER.md)
 - **Multi-Entrypoint Logic Linkage**: [docs/modules/LOGIC_LINKAGE_MATRIX.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/modules/LOGIC_LINKAGE_MATRIX.md)
 - **Codebase Issues Registry**: [docs/modules/ISSUES_AND_MISMATCHES.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/modules/ISSUES_AND_MISMATCHES.md)
