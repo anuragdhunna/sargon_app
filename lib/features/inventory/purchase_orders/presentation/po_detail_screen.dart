@@ -12,6 +12,42 @@ class PODetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<PurchaseOrderCubit, PurchaseOrderState>(
       builder: (context, state) {
+        if (state is PurchaseOrderError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Purchase Order')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(state.message, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final authState = context.read<AuthCubit>().state;
+                        if (authState is AuthVerified) {
+                          context
+                              .read<PurchaseOrderCubit>()
+                              .loadPurchaseOrders(authState.hotelId);
+                        }
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
         if (state is! PurchaseOrderLoaded) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
@@ -115,7 +151,7 @@ class PODetailScreen extends StatelessWidget {
             ),
           ),
           bottomSheet:
-              po.status != POStatus.cancelled && po.status != POStatus.completed
+              po.status == POStatus.sent || po.status == POStatus.partial
               ? Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(

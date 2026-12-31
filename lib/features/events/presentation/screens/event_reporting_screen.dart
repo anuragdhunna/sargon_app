@@ -15,7 +15,13 @@ class EventReportingScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Event Reports')),
       body: BlocBuilder<EventCubit, EventState>(
         builder: (context, state) {
-          final billedEvents = state.events
+          final events = state.events
+              .where((e) => e.status != EventStatus.archived)
+              .toList();
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day);
+
+          final billedEvents = events
               .where(
                 (e) =>
                     e.status == EventStatus.billed ||
@@ -23,22 +29,38 @@ class EventReportingScreen extends StatelessWidget {
               )
               .toList();
 
-          double totalRevenue = 0;
-          for (var e in billedEvents) {
-            totalRevenue += e.pricing.basePrice;
-            for (var a in e.pricing.addOns) {
-              totalRevenue += a.price;
-            }
-          }
+          final confirmedRevenue = billedEvents.fold<double>(
+            0.0,
+            (sum, e) => sum + e.pricing.computeSubtotal(e.expectedPax),
+          );
+
+          final upcomingCount = events.where((e) {
+            final eventDay = DateTime(e.date.year, e.date.month, e.date.day);
+            return (e.status == EventStatus.confirmed ||
+                    e.status == EventStatus.live) &&
+                !eventDay.isBefore(today);
+          }).length;
+
+          final draftCount = events
+              .where((e) => e.status == EventStatus.draft)
+              .length;
+
+          final totalPax = events.fold<int>(0, (sum, e) => sum + e.expectedPax);
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _buildStatsGrid(totalRevenue, billedEvents.length),
+              _buildStatsGrid(
+                revenue: confirmedRevenue,
+                hostedCount: billedEvents.length,
+                upcomingCount: upcomingCount,
+                totalPax: totalPax,
+                draftCount: draftCount,
+              ),
               const SizedBox(height: 24),
-              _buildRevenueChartCard(),
+              _buildBreakdownCard(events),
               const SizedBox(height: 24),
-              _buildOperationalStats(state.halls, state.events),
+              _buildOperationalStats(state.halls, events),
             ],
           );
         },
@@ -46,7 +68,13 @@ class EventReportingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStatsGrid(double revenue, int count) {
+  Widget _buildStatsGrid({
+    required double revenue,
+    required int hostedCount,
+    required int upcomingCount,
+    required int totalPax,
+    required int draftCount,
+  }) {
     return GridView.count(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -56,24 +84,29 @@ class EventReportingScreen extends StatelessWidget {
       childAspectRatio: 1.5,
       children: [
         _buildStatCard(
-          'Total Revenue',
+          'Confirmed Revenue',
           '₹ ${revenue.toStringAsFixed(0)}',
           Icons.payments,
           Colors.green,
         ),
         _buildStatCard(
           'Events Hosted',
-          count.toString(),
+          hostedCount.toString(),
           Icons.event_available,
           Colors.blue,
         ),
-        _buildStatCard('Upcoming', '5', Icons.upcoming, Colors.orange), // Mock
         _buildStatCard(
-          'Profit Margin',
-          '65%',
-          Icons.trending_up,
+          'Upcoming',
+          upcomingCount.toString(),
+          Icons.upcoming,
+          Colors.orange,
+        ),
+        _buildStatCard(
+          'Total Pax ($draftCount drafts)',
+          totalPax.toString(),
+          Icons.groups,
           Colors.purple,
-        ), // Mock
+        ),
       ],
     );
   }
@@ -85,7 +118,7 @@ class EventReportingScreen extends StatelessWidget {
     Color color,
   ) {
     return AppCard(
-      color: color.withOpacity(0.05),
+      color: color.withValues(alpha: 0.05),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -98,25 +131,91 @@ class EventReportingScreen extends StatelessWidget {
               color: color,
             ),
           ),
-          Text(label, style: AppDesign.bodySmall),
+          Text(label, style: AppDesign.bodySmall, textAlign: TextAlign.center),
         ],
       ),
     );
   }
 
-  Widget _buildRevenueChartCard() {
+  Widget _buildBreakdownCard(List<PrivateEvent> events) {
+    final typeCounts = <String, int>{};
+    for (final e in events) {
+      final type = e.eventType?.trim();
+      if (type != null && type.isNotEmpty) {
+        typeCounts[type] = (typeCounts[type] ?? 0) + 1;
+      }
+    }
+    final topTypes = typeCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final statusCounts = <EventStatus, int>{};
+    for (final e in events) {
+      statusCounts[e.status] = (statusCounts[e.status] ?? 0) + 1;
+    }
+
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Revenue Trend',
+            'Status Breakdown',
             style: AppDesign.titleMedium.copyWith(fontWeight: FontWeight.bold),
           ),
-          const SizedBox(
-            height: 100,
-            child: Center(child: Text('Chart Placeholder')),
-          ),
+          const SizedBox(height: 12),
+          if (events.isEmpty)
+            const Text('No events available yet.')
+          else
+            ...statusCounts.entries.map((entry) {
+              final ratio = entry.value / events.length;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(entry.key.name.toUpperCase()),
+                        Text(
+                          '${entry.value}',
+                          style: AppDesign.bodySmall.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    LinearProgressIndicator(value: ratio),
+                  ],
+                ),
+              );
+            }),
+          if (topTypes.isNotEmpty) ...[
+            const Divider(height: 24),
+            Text(
+              'Top Event Types',
+              style: AppDesign.titleMedium.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...topTypes
+                .take(5)
+                .map(
+                  (entry) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(entry.key)),
+                        Text(
+                          '${entry.value} events',
+                          style: AppDesign.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
         ],
       ),
     );

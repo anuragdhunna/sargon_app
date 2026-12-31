@@ -175,7 +175,7 @@ class User extends BaseEntity {
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
       id: json['id'] as String,
-      hotelId: json['hotelId'] as String? ?? AppConstants.kDefaultHotelId,
+      hotelId: json['hotelId'] as String? ?? '',
       email: json['email'] as String?,
       name: json['name'] as String,
       phoneNumber: json['phoneNumber'] as String,

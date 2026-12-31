@@ -152,14 +152,18 @@ class PurchaseOrder extends BaseEntity {
   /// Getter for backward compatibility
   DateTime get createdAt => createdOn ?? DateTime.now();
 
-  double get subtotal =>
-      lineItems.fold(0, (sum, item) => sum + item.totalPrice);
+  double get subtotal => lineItems
+      .where((item) => !item.isCancelled)
+      .fold(0, (sum, item) => sum + item.totalPrice);
   double get total => subtotal + (shippingCost ?? 0) + (taxAmount ?? 0);
 
-  int get totalItemsOrdered => lineItems.length;
-  int get itemsFullyReceived =>
-      lineItems.where((item) => item.isFullyReceived).length;
-  bool get isFullyReceived => itemsFullyReceived == totalItemsOrdered;
+  int get totalItemsOrdered =>
+      lineItems.where((item) => !item.isCancelled).length;
+  int get itemsFullyReceived => lineItems
+      .where((item) => !item.isCancelled && item.isFullyReceived)
+      .length;
+  bool get isFullyReceived =>
+      totalItemsOrdered > 0 && itemsFullyReceived == totalItemsOrdered;
 
   @override
   List<Object?> get props => [
@@ -221,7 +225,7 @@ class PurchaseOrder extends BaseEntity {
   factory PurchaseOrder.fromJson(Map<String, dynamic> json) {
     return PurchaseOrder(
       id: json['id'] as String,
-      hotelId: json['hotelId'] as String? ?? 'default',
+      hotelId: json['hotelId'] as String? ?? '',
       poNumber: json['poNumber'] as String,
       vendorId: json['vendorId'] as String?,
       vendorName: json['vendorName'] as String?,
@@ -444,7 +448,7 @@ class GoodsReceiptNote extends BaseEntity {
   factory GoodsReceiptNote.fromJson(Map<String, dynamic> json) {
     return GoodsReceiptNote(
       id: json['id'] as String,
-      hotelId: json['hotelId'] as String? ?? 'default',
+      hotelId: json['hotelId'] as String? ?? '',
       grnNumber: json['grnNumber'] as String,
       purchaseOrderId: json['purchaseOrderId'] as String?,
       purchaseOrderNumber: json['purchaseOrderNumber'] as String?,

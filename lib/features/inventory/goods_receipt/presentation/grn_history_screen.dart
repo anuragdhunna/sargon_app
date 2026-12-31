@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/data/goods_receipt_model.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/logic/goods_receipt_cubit.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/logic/goods_receipt_state.dart';
@@ -29,6 +31,39 @@ class _GRNHistoryScreenState extends State<GRNHistoryScreen> {
       ),
       body: BlocBuilder<GoodsReceiptCubit, GoodsReceiptState>(
         builder: (context, state) {
+          if (state is GoodsReceiptError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(state.message, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final authState = context.read<AuthCubit>().state;
+                        if (authState is AuthVerified) {
+                          context.read<GoodsReceiptCubit>().loadGoodsReceipts(
+                            authState.hotelId,
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           if (state is! GoodsReceiptLoaded) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -137,7 +172,7 @@ class _GRNHistoryScreenState extends State<GRNHistoryScreen> {
                         border: Border.all(color: Colors.blue),
                       ),
                       child: Text(
-                        grn.purchaseOrderNumber!,
+                        grn.purchaseOrderNumber ?? grn.purchaseOrderId ?? '—',
                         style: const TextStyle(
                           color: Colors.blue,
                           fontWeight: FontWeight.bold,

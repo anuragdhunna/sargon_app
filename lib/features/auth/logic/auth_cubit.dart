@@ -18,6 +18,9 @@ import 'auth_state.dart';
 /// - Password reset
 /// - Mock login for development/testing
 class AuthCubit extends Cubit<AuthState> {
+  static const bool _enableDemoLogin =
+      kDebugMode || bool.fromEnvironment('ENABLE_DEMO_LOGIN', defaultValue: false);
+
   final AuthService? _authService;
   final SessionService _sessionService;
   StreamSubscription? _authStateSubscription;
@@ -139,6 +142,10 @@ class AuthCubit extends Cubit<AuthState> {
     emit(AuthLoading());
 
     if (_authService == null) {
+      if (!_enableDemoLogin) {
+        emit(const AuthError('Authentication service is unavailable.'));
+        return;
+      }
       // Fallback to mock registration for development
       await Future.delayed(const Duration(seconds: 1));
       emit(
@@ -185,6 +192,10 @@ class AuthCubit extends Cubit<AuthState> {
     emit(AuthLoading());
 
     if (_authService == null) {
+      if (!_enableDemoLogin) {
+        emit(const AuthError('Authentication service is unavailable.'));
+        return;
+      }
       // Fallback to mock sign in for development
       await Future.delayed(const Duration(seconds: 1));
       final role = _getRoleFromMockEmail(email);
@@ -261,7 +272,7 @@ class AuthCubit extends Cubit<AuthState> {
     emit(AuthLoading());
 
     // Mock Logic for development
-    if (_isMockNumber(phoneNumber)) {
+    if (_enableDemoLogin && _isMockNumber(phoneNumber)) {
       await Future.delayed(const Duration(seconds: 1));
       emit(const AuthCodeSent(verificationId: 'mock_verification_id'));
       return;
@@ -277,7 +288,7 @@ class AuthCubit extends Cubit<AuthState> {
   /// Step 2: Verify OTP (Legacy - redirects to mock)
   Future<void> verifyOtp(String otp) async {
     // Mock Logic
-    if (otp == '111111') {
+    if (_enableDemoLogin && otp == '111111') {
       final role = UserRole.waiter;
       const mockUserId = 'mock_otp_user';
       emit(
@@ -300,6 +311,10 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Quick login as a specific persona (development only)
   void loginAsPersona(UserRole role) async {
+    if (!_enableDemoLogin) {
+      emit(const AuthError('Demo persona login is disabled in release builds.'));
+      return;
+    }
     emit(AuthLoading());
 
     // Map role to seeded account for real Firebase Auth session

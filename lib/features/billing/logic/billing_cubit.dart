@@ -364,7 +364,13 @@ class BillingCubit extends Cubit<BillingState> {
     final currentState = state;
     if (currentState is! BillingLoaded) return;
 
-    final bill = currentState.bills.firstWhere((b) => b.id == billId);
+    final bill = currentState.bills.cast<Bill?>().firstWhere(
+      (b) => b?.id == billId,
+      orElse: () => null,
+    );
+    if (bill == null) {
+      throw StateError('Bill $billId not found');
+    }
     final payment = BillPayment(
       id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
       amount: amount,
@@ -374,7 +380,9 @@ class BillingCubit extends Cubit<BillingState> {
     );
 
     final updatedPayments = [...bill.payments, payment];
-    final totalPaid = updatedPayments.fold(0.0, (sum, p) => sum + p.amount);
+    final totalPaid = updatedPayments
+        .where((p) => p.method != PaymentMethod.billToRoom)
+        .fold(0.0, (sum, p) => sum + p.amount);
 
     final updatedBill = bill.copyWith(
       payments: updatedPayments,

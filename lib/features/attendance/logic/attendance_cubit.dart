@@ -29,12 +29,34 @@ class AttendanceError extends AttendanceState {
 
 // Cubit
 class AttendanceCubit extends Cubit<AttendanceState> {
-  final AttendanceRepository _repository;
-  final String _currentUserId = '1'; // Mock current user
+  AttendanceRepository _repository;
+  String? _hotelId;
+  String _currentUserId;
 
-  AttendanceCubit({AttendanceRepository? repository}) 
-      : _repository = repository ?? AttendanceRepository(),
-        super(AttendanceInitial()) {
+  AttendanceCubit({
+    AttendanceRepository? repository,
+    String? hotelId,
+    String currentUserId = '1',
+  }) : _hotelId = hotelId,
+       _currentUserId = currentUserId,
+       _repository = repository ?? AttendanceRepository(hotelId: hotelId),
+       super(AttendanceInitial()) {
+    loadAttendance();
+  }
+
+  /// Updates the active hotel context and reloads attendance records.
+  void setHotelId(String hotelId, {String? userId}) {
+    final trimmedHotelId = hotelId.trim();
+    if (trimmedHotelId.isEmpty) return;
+
+    final userChanged = userId != null && userId.isNotEmpty && userId != _currentUserId;
+    if (trimmedHotelId == _hotelId && !userChanged) return;
+
+    _hotelId = trimmedHotelId;
+    if (userId != null && userId.isNotEmpty) {
+      _currentUserId = userId;
+    }
+    _repository = AttendanceRepository(hotelId: trimmedHotelId);
     loadAttendance();
   }
 

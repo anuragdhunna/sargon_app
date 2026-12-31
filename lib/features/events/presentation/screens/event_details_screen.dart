@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../component/buttons/premium_button.dart';
 import '../../../../component/cards/app_card.dart';
 import '../../../../core/models/models.dart';
@@ -28,6 +29,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     final cubit = context.read<EventCubit>();
     cubit.fetchEvents();
     cubit.fetchHalls();
+    cubit.streamHallFeatures();
     cubit.streamStaff();
     cubit.streamStaffAssignments(widget.event.id);
     cubit.streamEventPOs(widget.event.id);
@@ -124,6 +126,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     List<Hall> halls,
     EventState state,
   ) {
+    final venueNames = halls.map((h) => h.name).toList();
+    if (event.customVenueName != null &&
+        event.customVenueName!.trim().isNotEmpty) {
+      venueNames.add(event.customVenueName!.trim());
+    }
+    final venueDisplay =
+        venueNames.isEmpty ? 'No halls assigned' : venueNames.join(', ');
+    final foodLabel = _formatFoodSource(event.foodSource);
+
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,6 +144,14 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             style: AppDesign.titleMedium.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
+          if (event.eventType != null && event.eventType!.trim().isNotEmpty) ...[
+            _buildInfoRow(
+              Icons.celebration_outlined,
+              'Event Type',
+              event.eventType!.trim(),
+            ),
+            const Divider(),
+          ],
           _buildInfoRow(
             Icons.person,
             'Contact',
@@ -142,25 +161,96 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           _buildInfoRow(
             Icons.calendar_today,
             'Date & Time',
-            '${event.startTime} - ${event.endTime}',
+            '${DateFormat('MMM dd, yyyy').format(event.date)} • ${event.startTime} - ${event.endTime}',
           ),
           const Divider(),
-          _buildInfoRow(
-            Icons.business,
-            'Halls',
-            halls.map((h) => h.name).join(', '),
-          ),
+          _buildInfoRow(Icons.business, 'Halls', venueDisplay),
           const Divider(),
           _buildInfoRow(Icons.group, 'Guests', '${event.expectedPax} pax'),
+          if (event.seatingLayout != null &&
+              event.seatingLayout!.trim().isNotEmpty) ...[
+            const Divider(),
+            _buildInfoRow(
+              Icons.event_seat_outlined,
+              'Seating',
+              event.seatingLayout!.trim(),
+            ),
+          ],
+          if (foodLabel != null) ...[
+            const Divider(),
+            _buildInfoRow(Icons.restaurant_outlined, 'Food Source', foodLabel),
+          ],
+          if (event.foodNotes != null && event.foodNotes!.trim().isNotEmpty) ...[
+            const Divider(),
+            _buildInfoRow(
+              Icons.restaurant_menu_outlined,
+              'Food Notes',
+              event.foodNotes!.trim(),
+            ),
+          ],
           const Divider(),
           _buildInfoRow(
             Icons.payments_outlined,
             'Pricing Model',
             event.pricing.category.name.toUpperCase(),
           ),
-          if (event.notes != null) ...[
+          if (event.notes != null && event.notes!.trim().isNotEmpty) ...[
             const Divider(),
-            _buildInfoRow(Icons.note, 'Notes', event.notes!),
+            _buildInfoRow(Icons.note, 'Notes', event.notes!.trim()),
+          ],
+          if (event.customAddOns.isNotEmpty) ...[
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_outlined,
+                        size: 20,
+                        color: AppDesign.neutral600,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Add-Ons & Customizations',
+                        style: AppDesign.bodyMedium.copyWith(
+                          color: AppDesign.neutral600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: event.customAddOns
+                        .map(
+                          (addOn) => Chip(
+                            label: Text(
+                              addOn,
+                              style: AppDesign.bodySmall.copyWith(
+                                color: AppDesign.primaryStart,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            backgroundColor: AppDesign.primaryStart.withValues(
+                              alpha: 0.08,
+                            ),
+                            side: BorderSide(
+                              color: AppDesign.primaryStart.withValues(
+                                alpha: 0.3,
+                              ),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ),
+            ),
           ],
           ...event.featureSelections.where((s) => s.isSelected).map((s) {
             final feature = state.hallFeatures.firstWhere(
@@ -193,6 +283,21 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         ],
       ),
     );
+  }
+
+  String? _formatFoodSource(String? foodSource) {
+    switch (foodSource) {
+      case 'inHouse':
+        return 'In-House Hotel';
+      case 'outside':
+        return 'Outside Catering';
+      case 'mixed':
+        return 'Mixed (Both)';
+      case 'none':
+        return 'Venue Only';
+      default:
+        return null;
+    }
   }
 
   IconData _getFeatureIcon(String featureId) {
@@ -235,6 +340,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 20, color: AppDesign.neutral600),
           const SizedBox(width: 12),
@@ -242,10 +348,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             label,
             style: AppDesign.bodyMedium.copyWith(color: AppDesign.neutral600),
           ),
-          const Spacer(),
-          Text(
-            value,
-            style: AppDesign.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: AppDesign.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),

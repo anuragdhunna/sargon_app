@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hotel_manager/core/utils/build_context_ext.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hotel_manager/core/utils/build_context_ext.dart';
 import 'package:intl/intl.dart';
-import '../../../../theme/app_design.dart';
 import '../../../../component/buttons/premium_button.dart';
-import '../../../../component/inputs/app_text_field.dart';
-import '../../../../component/inputs/app_phone_field.dart';
-import '../../../../core/models/models.dart';
 import '../../../../component/cards/app_card.dart';
 import '../../../../component/inputs/app_dropdown.dart';
+import '../../../../component/inputs/app_phone_field.dart';
+import '../../../../component/inputs/app_text_field.dart';
+import '../../../../core/models/models.dart';
+import '../../../../theme/app_design.dart';
 import '../../logic/event_cubit.dart';
 import '../widgets/event_form_widgets.dart';
+import '../widgets/event_quick_selectors.dart';
 
 part 'event_creation_screen_methods.dart';
 
@@ -33,6 +34,8 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
   final _paxController = TextEditingController(text: '0');
   final _basePriceController = TextEditingController(text: '0');
   final _perPaxRateController = TextEditingController(text: '0');
+  final _foodNotesController = TextEditingController();
+  final _customVenueController = TextEditingController();
 
   // State
   DateTime _selectedDate = DateTime.now();
@@ -45,44 +48,72 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
   List<PrivateEvent> _conflicts = [];
   List<EventFeatureSelection> _featureSelections = [];
 
+  // Indian hospitality / quick-select fields
+  String? _eventType;
+  String? _foodSource;
+  String? _seatingLayout;
+  List<String> _customAddOns = [];
+
+  bool get _showMenuSelector =>
+      _foodSource == 'inHouse' || _foodSource == 'mixed';
+
   @override
   void initState() {
     super.initState();
     final cubit = context.read<EventCubit>();
     cubit.fetchHalls();
-    cubit
-        .streamMenuItems(); // Still useful to have real-time for menu, but can be fetch if preferred.
+    cubit.streamHallFeatures();
+    cubit.streamMenuItems();
     cubit.streamVendors();
     cubit.fetchEventTaxRules();
 
-    if (widget.event != null) {
-      _nameController.text = widget.event!.name;
-      _guestNameController.text = widget.event!.guestName;
-      _guestPhoneController.text = widget.event!.guestPhone;
-      _paxController.text = widget.event!.expectedPax.toString();
-      _basePriceController.text = widget.event!.pricing.basePrice.toString();
-      _perPaxRateController.text = widget.event!.pricing.perPaxRate.toString();
-      _selectedDate = widget.event!.date;
-      _pricingCategory = widget.event!.pricing.category;
-      _selectedTaxRuleId = widget.event!.pricing.taxRuleId;
-      _selectedHallIds.addAll(widget.event!.hallIds);
-      _selectedMenuItemIds.addAll(widget.event!.menuItemIds);
+    final existing = widget.event;
+    if (existing != null) {
+      _nameController.text = existing.name;
+      _guestNameController.text = existing.guestName;
+      _guestPhoneController.text = existing.guestPhone;
+      _paxController.text = existing.expectedPax.toString();
+      _basePriceController.text = existing.pricing.basePrice.toString();
+      _perPaxRateController.text = existing.pricing.perPaxRate.toString();
+      _selectedDate = existing.date;
+      _pricingCategory = existing.pricing.category;
+      _selectedTaxRuleId = existing.pricing.taxRuleId;
+      _selectedHallIds.addAll(existing.hallIds);
+      _selectedMenuItemIds.addAll(existing.menuItemIds);
 
-      final startTimeParts = widget.event!.startTime.split(':');
+      final startTimeParts = existing.startTime.split(':');
       _startTime = TimeOfDay(
         hour: int.parse(startTimeParts[0]),
         minute: int.parse(startTimeParts[1]),
       );
-      final endTimeParts = widget.event!.endTime.split(':');
+      final endTimeParts = existing.endTime.split(':');
       _endTime = TimeOfDay(
         hour: int.parse(endTimeParts[0]),
         minute: int.parse(endTimeParts[1]),
       );
-      _featureSelections = List.from(widget.event!.featureSelections);
+      _featureSelections = List.from(existing.featureSelections);
+      _eventType = existing.eventType;
+      _foodSource = existing.foodSource;
+      _foodNotesController.text = existing.foodNotes ?? '';
+      _customVenueController.text = existing.customVenueName ?? '';
+      _seatingLayout = existing.seatingLayout;
+      _customAddOns = List<String>.from(existing.customAddOns);
 
-      // Initial check for conflicts if editing
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkAvailability());
     }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _guestNameController.dispose();
+    _guestPhoneController.dispose();
+    _paxController.dispose();
+    _basePriceController.dispose();
+    _perPaxRateController.dispose();
+    _foodNotesController.dispose();
+    _customVenueController.dispose();
+    super.dispose();
   }
 
   void _checkAvailability() {
@@ -103,9 +134,12 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.event != null;
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
-      appBar: AppBar(title: const Text('Schedule New Event')),
+      appBar: AppBar(
+        title: Text(isEditing ? 'Edit Event' : 'Schedule New Event'),
+      ),
       body: BlocConsumer<EventCubit, EventState>(
         listener: (context, state) {
           if (state.status == EventStatusType.error) {
@@ -127,7 +161,14 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
                   AppTextField(
                     controller: _nameController,
                     label: 'Event Name',
-                    hint: 'e.g., Annual Gala',
+                    hint: 'e.g., Annual Gala, Sharma Kitty Party',
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Event Type', style: AppDesign.labelLarge),
+                  const SizedBox(height: 8),
+                  EventTypeSelector(
+                    value: _eventType,
+                    onChanged: (val) => setState(() => _eventType = val),
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -147,13 +188,13 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
                   _buildSectionTitle('Scheduling'),
                   _buildDatePicker(),
                   const SizedBox(height: 16),
                   _buildTimePickers(),
                   const SizedBox(height: 24),
-                  _buildSectionTitle('Hall Selection'),
+                  _buildSectionTitle('Hall & Venue Selection'),
                   HallSelector(
                     halls: state.halls,
                     selectedHallIds: _selectedHallIds,
@@ -168,23 +209,52 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
                       _checkAvailability();
                     },
                   ),
+                  const SizedBox(height: 12),
+                  AppTextField(
+                    controller: _customVenueController,
+                    label: 'Custom Venue / Lawn Name (Optional)',
+                    hint: 'Use if desired hall or lawn is not listed above',
+                  ),
                   const SizedBox(height: 24),
-                  _buildSectionTitle('Menu Selection'),
-                  MenuSelector(
-                    items: state.menuItems,
-                    selectedMenuItemIds: _selectedMenuItemIds,
-                    onSelectionChanged: (id, selected) {
-                      setState(() {
-                        if (selected) {
-                          _selectedMenuItemIds.add(id);
-                        } else {
-                          _selectedMenuItemIds.remove(id);
-                        }
-                      });
-                    },
+                  _buildSectionTitle('Food & Catering'),
+                  FoodSourceSelector(
+                    foodSource: _foodSource,
+                    onSourceChanged: (val) => setState(() => _foodSource = val),
+                    notesController: _foodNotesController,
+                  ),
+                  if (_showMenuSelector) ...[
+                    const SizedBox(height: 16),
+                    Text('Menu Selection', style: AppDesign.labelLarge),
+                    const SizedBox(height: 8),
+                    MenuSelector(
+                      items: state.menuItems,
+                      selectedMenuItemIds: _selectedMenuItemIds,
+                      onSelectionChanged: (id, selected) {
+                        setState(() {
+                          if (selected) {
+                            _selectedMenuItemIds.add(id);
+                          } else {
+                            _selectedMenuItemIds.remove(id);
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  _buildSectionTitle('Seating Layout'),
+                  SeatingLayoutSelector(
+                    value: _seatingLayout,
+                    onChanged: (val) => setState(() => _seatingLayout = val),
                   ),
                   const SizedBox(height: 24),
                   _buildSectionTitle('Pricing & Guests'),
+                  QuickPaxChips(
+                    currentPax: int.tryParse(_paxController.text) ?? 0,
+                    onSelected: (pax) {
+                      setState(() => _paxController.text = pax.toString());
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
@@ -218,43 +288,8 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  BlocBuilder<EventCubit, EventState>(
-                    builder: (context, state) {
-                      final taxRules = state.eventTaxRules;
-
-                      if (taxRules.isEmpty) {
-                        return Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppDesign.neutral100,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'No tax rules configured. Please add one in Settings > Taxes.',
-                            style: AppDesign.bodySmall.copyWith(
-                              color: AppDesign.neutral600,
-                            ),
-                          ),
-                        );
-                      }
-
-                      return AppDropdown<String>(
-                        label: 'Initial Tax Rule',
-                        initialValue: _selectedTaxRuleId,
-                        items: taxRules
-                            .map(
-                              (r) => DropdownMenuItem(
-                                value: r.id,
-                                child: Text(r.name),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (val) =>
-                            setState(() => _selectedTaxRuleId = val),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
+                  _buildTaxRuleDropdown(state),
+                  const SizedBox(height: 16),
                   if (_pricingCategory == PricingCategory.package ||
                       _pricingCategory == PricingCategory.hybrid)
                     AppTextField(
@@ -274,7 +309,12 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  _buildSectionTitle('Additional Services'),
+                  _buildSectionTitle('Add-ons & Customizations'),
+                  EventAddOnsSelector(
+                    selectedAddOns: _customAddOns,
+                    onChanged: (items) => setState(() => _customAddOns = items),
+                  ),
+                  const SizedBox(height: 16),
                   _buildDynamicFeaturesSection(state),
                   const SizedBox(height: 24),
                   QuoteEstimator(
@@ -298,9 +338,7 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: PremiumButton.primary(
-                          label: widget.event == null
-                              ? 'Create Event'
-                              : 'Update Event',
+                          label: isEditing ? 'Update Event' : 'Create Event',
                           onPressed: () =>
                               _validateAndSubmit(state.halls, isDraft: false),
                         ),
@@ -317,108 +355,17 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
     );
   }
 
-  Widget _buildDynamicFeaturesSection(EventState state) {
-    // 1. Get all features available in selected halls
-    final availableFeatureIds = state.halls
-        .where((h) => _selectedHallIds.contains(h.id))
-        .expand((h) => h.featureIds)
-        .toSet();
-
-    if (availableFeatureIds.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: Text('No additional features available for selected halls.'),
-      );
-    }
-
-    final features = state.hallFeatures
-        .where((f) => availableFeatureIds.contains(f.id))
-        .toList();
-
-    return AppCard(
-      child: Column(
-        children: features.map((feature) {
-          final selectionIndex = _featureSelections.indexWhere(
-            (s) => s.featureId == feature.id,
-          );
-          final isSelected =
-              selectionIndex != -1 &&
-              _featureSelections[selectionIndex].isSelected;
-          final arrangement = selectionIndex != -1
-              ? _featureSelections[selectionIndex].arrangement ?? 'customer'
-              : 'customer';
-
-          return Column(
-            children: [
-              if (features.indexOf(feature) != 0) const Divider(height: 32),
-              SwitchListTile(
-                value: isSelected,
-                onChanged: (val) {
-                  setState(() {
-                    if (selectionIndex != -1) {
-                      _featureSelections[selectionIndex] =
-                          _featureSelections[selectionIndex].copyWith(
-                            isSelected: val,
-                          );
-                    } else {
-                      _featureSelections.add(
-                        EventFeatureSelection(
-                          featureId: feature.id,
-                          isSelected: val,
-                          arrangement: 'customer',
-                        ),
-                      );
-                    }
-                  });
-                },
-                title: Text(feature.name, style: AppDesign.bodyLarge),
-                subtitle: Text(
-                  feature.description ??
-                      (isSelected ? 'Requested' : 'Not Required'),
-                  style: AppDesign.bodySmall,
-                ),
-                activeThumbColor: AppDesign.primaryStart,
-                contentPadding: EdgeInsets.zero,
-              ),
-              if (isSelected) ...[
-                const SizedBox(height: 8),
-                AppDropdown<String>(
-                  label: 'Arranged By',
-                  initialValue: arrangement,
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'customer',
-                      child: Text('Customer'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'management',
-                      child: Text('Management'),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    setState(() {
-                      if (selectionIndex != -1) {
-                        _featureSelections[selectionIndex] =
-                            _featureSelections[selectionIndex].copyWith(
-                              arrangement: val,
-                            );
-                      }
-                    });
-                  },
-                ),
-              ],
-            ],
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  void _validateAndSubmit(List<Hall> halls, {required bool isDraft}) async {
+  Future<void> _validateAndSubmit(
+    List<Hall> halls, {
+    required bool isDraft,
+  }) async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedHallIds.isEmpty) {
+    final customVenue = _customVenueController.text.trim();
+    if (_selectedHallIds.isEmpty && customVenue.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one hall.')),
+        const SnackBar(
+          content: Text('Select at least one hall or enter a custom venue.'),
+        ),
       );
       return;
     }
@@ -428,22 +375,21 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
         .where((h) => _selectedHallIds.contains(h.id))
         .fold(0, (sum, h) => sum + h.capacity);
 
+    final cubit = context.read<EventCubit>();
+    final foodNotes = _foodNotesController.text.trim();
     final event = PrivateEvent(
       hotelId: context.hotelId,
       id:
           widget.event?.id ??
-          context.read<EventCubit>().repository.nextId(
-            'events',
-            hotelId: context.hotelId,
-          ),
-      name: _nameController.text,
-      guestName: _guestNameController.text,
-      guestPhone: _guestPhoneController.text,
+          cubit.repository.nextId('events', hotelId: context.hotelId),
+      name: _nameController.text.trim(),
+      guestName: _guestNameController.text.trim(),
+      guestPhone: _guestPhoneController.text.trim(),
       date: _selectedDate,
       startTime: _formatTime(_startTime),
       endTime: _formatTime(_endTime),
       hallIds: _selectedHallIds,
-      menuItemIds: _selectedMenuItemIds,
+      menuItemIds: _showMenuSelector ? _selectedMenuItemIds : const [],
       expectedPax: pax,
       status: isDraft ? EventStatus.draft : EventStatus.confirmed,
       pricing: EventPricing(
@@ -459,9 +405,15 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
       advancePayment: widget.event?.advancePayment ?? 0.0,
       notes: widget.event?.notes,
       featureSelections: _featureSelections,
+      eventType: _eventType,
+      foodSource: _foodSource,
+      foodNotes: foodNotes.isEmpty ? null : foodNotes,
+      customVenueName: customVenue.isEmpty ? null : customVenue,
+      seatingLayout: _seatingLayout,
+      customAddOns: _customAddOns,
     );
 
-    // Conflict Check (Only if not a draft)
+    var forceSave = false;
     if (!isDraft && _conflicts.isNotEmpty) {
       final confirm = await showDialog<bool>(
         context: context,
@@ -483,10 +435,11 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
         ),
       );
       if (confirm != true) return;
+      forceSave = true;
     }
 
-    // Capacity Check
-    if (pax > totalCapacity) {
+    if (_selectedHallIds.isNotEmpty && pax > totalCapacity) {
+      if (!mounted) return;
       final confirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -509,9 +462,10 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
       if (confirm != true) return;
     }
 
-    if (!context.mounted) return;
-    context.read<EventCubit>().saveEvent(event);
-    if (!context.mounted) return;
+    if (!mounted) return;
+    await cubit.saveEvent(event, forceSave: forceSave);
+    if (!mounted) return;
+    if (cubit.state.status == EventStatusType.error) return;
     context.pop();
   }
 }

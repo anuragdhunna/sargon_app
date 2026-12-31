@@ -122,8 +122,10 @@ class GuestDetailsDialog extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Actions
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 if (booking.status == BookingStatus.confirmed)
                   TextButton.icon(
@@ -132,6 +134,14 @@ class GuestDetailsDialog extends StatelessWidget {
                     label: const Text('Check In'),
                   ),
                 if (booking.status == BookingStatus.checkedIn) ...[
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      context.push('/order-taking?roomId=${room.id}');
+                    },
+                    icon: const Icon(Icons.room_service),
+                    label: const Text('Order Room Service'),
+                  ),
                   TextButton.icon(
                     onPressed: () {
                       Navigator.pop(context);
@@ -152,7 +162,6 @@ class GuestDetailsDialog extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(width: 8),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Close'),
@@ -229,7 +238,8 @@ class GuestDetailsDialog extends StatelessWidget {
     final authState = context.read<AuthCubit>().state;
     if (authState is! AuthVerified) return;
 
-    await context.read<RoomCubit>().checkIn(
+    final roomCubit = context.read<RoomCubit>();
+    await roomCubit.checkIn(
       hotelId: authState.hotelId,
       bookingId: booking.id,
       roomId: room.id,
@@ -238,7 +248,7 @@ class GuestDetailsDialog extends StatelessWidget {
       userRole: authState.role.name,
     );
 
-    if (context.mounted) {
+    if (context.mounted && roomCubit.state is! RoomError) {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -253,7 +263,8 @@ class GuestDetailsDialog extends StatelessWidget {
     final authState = context.read<AuthCubit>().state;
     if (authState is! AuthVerified) return;
 
-    await context.read<RoomCubit>().checkOut(
+    final roomCubit = context.read<RoomCubit>();
+    await roomCubit.checkOut(
       hotelId: authState.hotelId,
       bookingId: booking.id,
       roomId: room.id,
@@ -262,7 +273,7 @@ class GuestDetailsDialog extends StatelessWidget {
       userRole: authState.role.name,
     );
 
-    if (context.mounted) {
+    if (context.mounted && roomCubit.state is! RoomError) {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

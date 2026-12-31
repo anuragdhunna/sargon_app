@@ -14,15 +14,19 @@ class EventPricingWidget extends StatelessWidget {
   const EventPricingWidget({super.key, required this.event});
 
   double _calculateTotal(PrivateEvent event) {
-    double total = event.pricing.basePrice;
-    for (final addon in event.pricing.addOns) {
-      total += addon.price;
-    }
-    return total;
+    return event.pricing.computeSubtotal(event.expectedPax);
   }
 
   @override
   Widget build(BuildContext context) {
+    final pricing = event.pricing;
+    final showBasePrice =
+        pricing.category != PricingCategory.perPax || pricing.basePrice > 0;
+    final showPerPax =
+        pricing.category == PricingCategory.perPax ||
+        pricing.category == PricingCategory.hybrid ||
+        pricing.perPaxRate > 0;
+
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -32,16 +36,23 @@ class EventPricingWidget extends StatelessWidget {
             style: AppDesign.titleMedium.copyWith(fontWeight: FontWeight.bold),
           ),
           Text(
-            'Category: ${event.pricing.category.name.toUpperCase()}',
+            'Category: ${pricing.category.name.toUpperCase()}',
             style: AppDesign.bodySmall,
           ),
           const SizedBox(height: 12),
-          _buildInfoRow(
-            Icons.money,
-            'Base Price',
-            '₹ ${event.pricing.basePrice.toStringAsFixed(2)}',
-          ),
-          ...event.pricing.addOns.map(
+          if (showBasePrice)
+            _buildInfoRow(
+              Icons.money,
+              'Base Price',
+              '₹ ${pricing.basePrice.toStringAsFixed(2)}',
+            ),
+          if (showPerPax)
+            _buildInfoRow(
+              Icons.people_outline,
+              'Per Pax (${event.expectedPax} × ₹${pricing.perPaxRate.toStringAsFixed(0)})',
+              '₹ ${(pricing.perPaxRate * event.expectedPax).toStringAsFixed(2)}',
+            ),
+          ...pricing.addOns.map(
             (addon) => _buildInfoRow(
               Icons.add,
               addon.name,

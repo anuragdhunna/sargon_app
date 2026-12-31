@@ -55,13 +55,13 @@ const handleAudit = async (
     return snap.ref.update(auditFields);
 };
 
-// Generic trigger for all collections (or specific ones)
-// Note: In production, you'd typically apply this to specific collections
-// using a wildcard pattern like "{collection}/{id}"
-export const auditTrigger = onDocumentUpdated("{collection}/{docId}", async (event) => {
+// Tenant-scoped audit triggers matching hotels/{hotelId}/{collection}/{docId}
+export const auditTrigger = onDocumentUpdated("hotels/{hotelId}/{collection}/{docId}", async (event) => {
+    if (event.params.collection === 'audit_logs') return;
     return handleAudit(event, 'update');
 });
 
-export const auditCreateTrigger = onDocumentCreated("{collection}/{docId}", async (event) => {
+export const auditCreateTrigger = onDocumentCreated("hotels/{hotelId}/{collection}/{docId}", async (event) => {
+    if (event.params.collection === 'audit_logs') return;
     return handleAudit(event, 'create');
 });

@@ -10,45 +10,71 @@ import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
 import 'package:hotel_manager/features/inventory/inventory_index.dart';
 import 'package:hotel_manager/features/events/logic/event_cubit.dart';
 
-class HotelManagerApp extends StatelessWidget {
+class HotelManagerApp extends StatefulWidget {
   final GoRouter router;
 
   const HotelManagerApp({super.key, required this.router});
+
+  @override
+  State<HotelManagerApp> createState() => _HotelManagerAppState();
+}
+
+class _HotelManagerAppState extends State<HotelManagerApp> {
+  String? _syncedHotelId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final authState = context.read<AuthCubit>().state;
+      if (authState is AuthVerified) {
+        _syncForVerifiedAuth(authState);
+      }
+    });
+  }
+
+  void _syncForVerifiedAuth(AuthVerified state) {
+    final hotelId = state.hotelId;
+    if (_syncedHotelId == hotelId) return;
+    _syncedHotelId = hotelId;
+
+    // Core Logic
+    context.read<TableCubit>().loadTables(hotelId);
+    context.read<OrderCubit>().loadOrders(hotelId);
+    context.read<BillingCubit>().loadBillingData(hotelId: hotelId);
+    context.read<UserCubit>().loadUsers(hotelId);
+    context.read<RoomCubit>().loadRooms(hotelId);
+    context.read<IncidentCubit>().loadIncidents(hotelId);
+    context.read<ChecklistCubit>().loadChecklists(hotelId);
+    context.read<PurchaseOrderCubit>().loadPurchaseOrders(hotelId);
+    context.read<VendorCubit>().loadVendors(hotelId);
+
+    // Event Management
+    final eventCubit = context.read<EventCubit>();
+    eventCubit.setHotelId(hotelId);
+    eventCubit.streamHalls();
+    eventCubit.streamEvents();
+    eventCubit.streamMenuItems();
+    eventCubit.streamVendors();
+    eventCubit.fetchEventTaxRules();
+
+    // Inventory
+    context.read<InventoryCubit>().loadInventory(hotelId);
+    context.read<GoodsReceiptCubit>().loadGoodsReceipts(hotelId);
+  }
 
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthCubit, AuthState>(
       listener: (context, state) {
         if (state is AuthVerified) {
-          final hotelId = state.hotelId;
-
           // Propagate hotelId to services and cubits immediately
           if (context.mounted) {
-            // Core Logic
-            context.read<TableCubit>().loadTables(hotelId);
-            context.read<OrderCubit>().loadOrders(hotelId);
-            context.read<BillingCubit>().loadBillingData(hotelId: hotelId);
-            context.read<UserCubit>().loadUsers(hotelId);
-            context.read<RoomCubit>().loadRooms(hotelId);
-            context.read<IncidentCubit>().loadIncidents(hotelId);
-            context.read<ChecklistCubit>().loadChecklists(hotelId);
-            context.read<PurchaseOrderCubit>().loadPurchaseOrders(hotelId);
-            context.read<VendorCubit>().loadVendors(hotelId);
-
-            // Event Management
-            final eventCubit = context.read<EventCubit>();
-            eventCubit.setHotelId(hotelId);
-            eventCubit.streamHalls();
-            eventCubit.streamEvents();
-            eventCubit.streamMenuItems();
-            eventCubit.streamVendors();
-            eventCubit.fetchEventTaxRules();
-
-            // Inventory
-            context.read<InventoryCubit>().loadInventory(hotelId);
-            context.read<PurchaseOrderCubit>().loadPurchaseOrders(hotelId);
-            context.read<VendorCubit>().loadVendors(hotelId);
+            _syncForVerifiedAuth(state);
           }
+        } else {
+          _syncedHotelId = null;
         }
       },
       child: MaterialApp.router(
@@ -59,7 +85,7 @@ class HotelManagerApp extends StatelessWidget {
           useMaterial3: true,
           textTheme: GoogleFonts.interTextTheme(),
         ),
-        routerConfig: router,
+        routerConfig: widget.router,
       ),
     );
   }

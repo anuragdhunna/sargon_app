@@ -16,16 +16,27 @@ class HallSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activeHalls = halls.where((h) => h.isActive).toList();
+    if (activeHalls.isEmpty) {
+      return Text(
+        'No active halls configured — add in Settings > Halls or enter a custom venue below',
+        style: AppDesign.bodyMedium.copyWith(color: AppDesign.neutral600),
+      );
+    }
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: halls.map((hall) {
+      children: activeHalls.map((hall) {
         final isSelected = selectedHallIds.contains(hall.id);
+        final category = hall.category?.trim();
+        final label = (category != null && category.isNotEmpty)
+            ? '${hall.name} • $category (${hall.capacity})'
+            : '${hall.name} (${hall.capacity})';
         return FilterChip(
-          label: Text('${hall.name} (${hall.capacity} pax)'),
+          label: Text(label),
           selected: isSelected,
           onSelected: (selected) => onSelectionChanged(hall.id, selected),
-          selectedColor: AppDesign.primaryStart.withOpacity(0.2),
+          selectedColor: AppDesign.primaryStart.withValues(alpha: 0.2),
           checkmarkColor: AppDesign.primaryStart,
         );
       }).toList(),
@@ -57,7 +68,7 @@ class MenuSelector extends StatelessWidget {
           label: Text(item.name),
           selected: isSelected,
           onSelected: (selected) => onSelectionChanged(item.id, selected),
-          selectedColor: Colors.orange.withOpacity(0.2),
+          selectedColor: Colors.orange.withValues(alpha: 0.2),
           checkmarkColor: Colors.orange,
         );
       }).toList(),
@@ -93,9 +104,9 @@ class QuoteEstimator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.blue.withOpacity(0.05),
+        color: Colors.blue.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.blue.withOpacity(0.1)),
+        border: Border.all(color: Colors.blue.withValues(alpha: 0.1)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

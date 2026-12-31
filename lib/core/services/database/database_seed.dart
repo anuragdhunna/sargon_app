@@ -121,18 +121,26 @@ extension DatabaseSeed on DatabaseService {
 
   Future<void> _seedTablesAndRooms(String hotelId, DateTime now) async {
     final tables = <TableEntity>[
+      // Indoor (T1-T6)
       TableEntity(id: 'seed_t1', hotelId: hotelId, name: 'Indoor Window 1', tableCode: 'T1', maxCapacity: 4, joinableTableIds: const ['seed_t2'], status: TableStatus.occupied, createdOn: now),
       TableEntity(id: 'seed_t2', hotelId: hotelId, name: 'Indoor Window 2', tableCode: 'T2', maxCapacity: 4, joinableTableIds: const ['seed_t1', 'seed_t3'], status: TableStatus.occupied, createdOn: now),
-      TableEntity(id: 'seed_t3', hotelId: hotelId, name: 'Indoor Center 3', tableCode: 'T3', maxCapacity: 6, joinableTableIds: const ['seed_t2'], status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_t3', hotelId: hotelId, name: 'Indoor Center 3', tableCode: 'T3', maxCapacity: 6, joinableTableIds: const ['seed_t2', 'seed_t6'], status: TableStatus.available, createdOn: now),
       TableEntity(id: 'seed_t4', hotelId: hotelId, name: 'Indoor Booth 4', tableCode: 'T4', maxCapacity: 4, status: TableStatus.billed, createdOn: now),
       TableEntity(id: 'seed_t5', hotelId: hotelId, name: 'Indoor Couple 5', tableCode: 'T5', maxCapacity: 2, status: TableStatus.cleaning, createdOn: now),
+      TableEntity(id: 'seed_t6', hotelId: hotelId, name: 'Indoor Family 6', tableCode: 'T6', maxCapacity: 8, joinableTableIds: const ['seed_t3'], status: TableStatus.available, createdOn: now),
+      // Outdoor (O1-O4)
       TableEntity(id: 'seed_o1', hotelId: hotelId, name: 'Outdoor Patio 1', tableCode: 'O1', maxCapacity: 4, joinableTableIds: const ['seed_o2'], status: TableStatus.available, createdOn: now),
       TableEntity(id: 'seed_o2', hotelId: hotelId, name: 'Outdoor Patio 2', tableCode: 'O2', maxCapacity: 4, joinableTableIds: const ['seed_o1'], status: TableStatus.reserved, createdOn: now),
-      TableEntity(id: 'seed_o3', hotelId: hotelId, name: 'Garden Deck 3', tableCode: 'O3', maxCapacity: 6, status: TableStatus.occupied, createdOn: now),
+      TableEntity(id: 'seed_o3', hotelId: hotelId, name: 'Garden Deck 3', tableCode: 'O3', maxCapacity: 6, joinableTableIds: const ['seed_o4'], status: TableStatus.occupied, createdOn: now),
+      TableEntity(id: 'seed_o4', hotelId: hotelId, name: 'Garden Cabana 4', tableCode: 'O4', maxCapacity: 6, joinableTableIds: const ['seed_o3'], status: TableStatus.available, createdOn: now),
+      // Bar (B1-B3)
       TableEntity(id: 'seed_b1', hotelId: hotelId, name: 'Bar Counter 1', tableCode: 'B1', maxCapacity: 2, isBarTable: true, status: TableStatus.available, createdOn: now),
-      TableEntity(id: 'seed_b2', hotelId: hotelId, name: 'Bar High-Top 2', tableCode: 'B2', maxCapacity: 4, isBarTable: true, status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_b2', hotelId: hotelId, name: 'Bar High-Top 2', tableCode: 'B2', maxCapacity: 4, isBarTable: true, status: TableStatus.occupied, createdOn: now),
+      TableEntity(id: 'seed_b3', hotelId: hotelId, name: 'Bar Lounge 3', tableCode: 'B3', maxCapacity: 4, isBarTable: true, status: TableStatus.reserved, createdOn: now),
+      // Private (P1-P3)
       TableEntity(id: 'seed_p1', hotelId: hotelId, name: 'Private Dining A', tableCode: 'P1', maxCapacity: 10, joinableTableIds: const ['seed_p2'], status: TableStatus.reserved, createdOn: now),
-      TableEntity(id: 'seed_p2', hotelId: hotelId, name: 'Private Dining B', tableCode: 'P2', maxCapacity: 12, joinableTableIds: const ['seed_p1'], status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_p2', hotelId: hotelId, name: 'Private Dining B', tableCode: 'P2', maxCapacity: 12, joinableTableIds: const ['seed_p1', 'seed_p3'], status: TableStatus.available, createdOn: now),
+      TableEntity(id: 'seed_p3', hotelId: hotelId, name: 'Private Heritage Suite C', tableCode: 'P3', maxCapacity: 16, joinableTableIds: const ['seed_p2'], status: TableStatus.cleaning, createdOn: now),
     ];
     await _putAll(_hotelDoc(hotelId).collection('tables'), tables);
 
@@ -175,11 +183,27 @@ extension DatabaseSeed on DatabaseService {
       MenuItem(id: 'seed_m18', hotelId: hotelId, name: 'Masala Chai', description: 'Spiced Assam tea brewed with ginger and cardamom', price: 90, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
       MenuItem(id: 'seed_m19', hotelId: hotelId, name: 'Virgin Mojito', description: 'Muddled fresh mint, lime, and sparkling soda', price: 190, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
       MenuItem(id: 'seed_m20', hotelId: hotelId, name: 'Cold Coffee', description: 'Creamy iced espresso blended with milk', price: 210, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
-      // Alcohol (4)
+      // Alcohol (6)
       MenuItem(id: 'seed_m21', hotelId: hotelId, name: 'Kingfisher Ultra', description: '330ml chilled lager bottle', price: 260, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
       MenuItem(id: 'seed_m22', hotelId: hotelId, name: 'Old Fashioned', description: 'Bourbon stirred with bitters and orange peel', price: 540, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
       MenuItem(id: 'seed_m23', hotelId: hotelId, name: 'Sula Shiraz Red Wine', description: '150ml glass of Indian reserve red wine', price: 480, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
       MenuItem(id: 'seed_m24', hotelId: hotelId, name: 'Hendrick\'s Gin & Tonic', description: 'Cucumber-infused gin with botanical tonic', price: 620, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+      MenuItem(id: 'seed_m35', hotelId: hotelId, name: 'Amrut Single Malt', description: '60ml neat or on the rocks Indian single malt', price: 850, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
+      MenuItem(id: 'seed_m36', hotelId: hotelId, name: 'Spicy Guava Margarita', description: 'Tequila shaken with pink guava and chilli salt rim', price: 560, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      // Extra Starters (3 -> 8 total)
+      MenuItem(id: 'seed_m25', hotelId: hotelId, name: 'Hara Bhara Kebab', description: 'Spinach, peas, and potato patties stuffed with cheese', price: 290, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 14, createdOn: now),
+      MenuItem(id: 'seed_m26', hotelId: hotelId, name: 'Tandoori Prawns', description: 'Jumbo tiger prawns marinated in ajwain and Kashmiri chilli', price: 680, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 20, createdOn: now),
+      MenuItem(id: 'seed_m27', hotelId: hotelId, name: 'Dahi Ke Kebab', description: 'Melt-in-mouth hung curd medallions with cardamom', price: 320, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 15, createdOn: now),
+      // Extra Main Course (3 -> 10 total)
+      MenuItem(id: 'seed_m28', hotelId: hotelId, name: 'Palak Paneer', description: 'Fresh spinach puree simmered with malai paneer cubes', price: 370, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 18, createdOn: now),
+      MenuItem(id: 'seed_m29', hotelId: hotelId, name: 'Malai Kofta', description: 'Cottage cheese dumplings in rich cashew saffron gravy', price: 410, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 22, createdOn: now),
+      MenuItem(id: 'seed_m30', hotelId: hotelId, name: 'Goan Fish Curry', description: 'Coastal coconut and kokum tangy fish curry', price: 560, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 24, createdOn: now),
+      // Extra Desserts (2 -> 6 total)
+      MenuItem(id: 'seed_m31', hotelId: hotelId, name: 'Gajar Ka Halwa', description: 'Slow-cooked red carrot pudding with khoya and nuts', price: 210, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 8, createdOn: now),
+      MenuItem(id: 'seed_m32', hotelId: hotelId, name: 'Shahi Tukda', description: 'Crisp saffron bread layered with rabri and pistachios', price: 240, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
+      // Extra Drinks (2 -> 6 total)
+      MenuItem(id: 'seed_m33', hotelId: hotelId, name: 'Sweet Mango Lassi', description: 'Thick churned yogurt blended with Alphonso mango', price: 150, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+      MenuItem(id: 'seed_m34', hotelId: hotelId, name: 'Aam Panna Cooler', description: 'Raw mango cooler with roasted cumin and black salt', price: 130, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
     ];
     await _putAll(_hotelDoc(hotelId).collection('menu_items'), items);
     return items;
@@ -550,16 +574,90 @@ extension DatabaseSeed on DatabaseService {
 
   Future<void> _seedEvents(String hotelId, DateTime now) async {
     final features = <HallFeature>[
-      HallFeature(id: 'seed_hf_dj', hotelId: hotelId, name: 'DJ & Sound System', description: 'Concert-grade PA, mixer, and lighting', defaultPrice: 18000, createdOn: now),
-      HallFeature(id: 'seed_hf_decor', hotelId: hotelId, name: 'Floral Stage Decor', description: 'Custom theme backdrop and table centerpieces', defaultPrice: 25000, createdOn: now),
-      HallFeature(id: 'seed_hf_av', hotelId: hotelId, name: 'Projector & Conference AV', description: '4K laser projector, mics, and livestream rig', defaultPrice: 12000, createdOn: now),
+      HallFeature(id: 'seed_hf_dj', hotelId: hotelId, name: 'DJ & Sound System', description: 'Concert-grade PA, mixer, and lighting', defaultPrice: 18000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_decor', hotelId: hotelId, name: 'Floral Stage Decor', description: 'Custom theme backdrop and table centerpieces', defaultPrice: 25000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_lighting', hotelId: hotelId, name: 'LED Mood Lighting', description: 'DMX uplighting, fairy canopy, and truss wash', defaultPrice: 14000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_av', hotelId: hotelId, name: 'HD Projector & Mics', description: '4K laser projector, lapel & cordless mics, screen', defaultPrice: 12000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_band', hotelId: hotelId, name: 'Live Band Setup', description: 'Stage risers, monitors, and acoustic mixing', defaultPrice: 35000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_photo', hotelId: hotelId, name: 'Photography & Videography', description: 'Candid photo team, drone & 4K highlight reel', defaultPrice: 28000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_jain', hotelId: hotelId, name: 'Jain / Veg Live Counter', description: 'Dedicated pure-veg & Jain chaat/tawa live station', defaultPrice: 22000, isActive: true, createdOn: now),
+      HallFeature(id: 'seed_hf_valet', hotelId: hotelId, name: 'Valet Parking & Security', description: 'Uniformed valet team, barricading, and bouncers', defaultPrice: 10000, isActive: true, createdOn: now),
     ];
     await _putAll(_hotelDoc(hotelId).collection('hall_features'), features);
 
     final halls = <Hall>[
-      Hall(id: 'seed_hall_grand', hotelId: hotelId, name: 'Grand Ballroom', capacity: 250, description: 'Pillarless banquet hall with stage', featureIds: const ['seed_hf_dj', 'seed_hf_decor'], createdOn: now),
-      Hall(id: 'seed_hall_jade', hotelId: hotelId, name: 'Jade Terrace', capacity: 100, description: 'Open-air rooftop venue overlooking skyline', featureIds: const ['seed_hf_dj'], createdOn: now),
-      Hall(id: 'seed_hall_board', hotelId: hotelId, name: 'Emerald Boardroom', capacity: 40, description: 'Executive conference & offsite suite', featureIds: const ['seed_hf_av'], createdOn: now),
+      Hall(
+        id: 'seed_hall_grand',
+        hotelId: hotelId,
+        name: 'Grand Ballroom',
+        capacity: 500,
+        category: 'Banquet Hall',
+        description: 'Pillarless luxury banquet hall with bridal suite & grand stage',
+        includedEquipment: const ['DJ & Sound System', 'Floral Stage Decor', 'LED Mood Lighting', 'Stage Risers', 'Valet Parking & Security', 'AC & Power Backup'],
+        featureIds: const ['seed_hf_dj', 'seed_hf_decor', 'seed_hf_lighting', 'seed_hf_band', 'seed_hf_photo', 'seed_hf_jain', 'seed_hf_valet'],
+        isActive: true,
+        createdOn: now,
+      ),
+      Hall(
+        id: 'seed_hall_jade',
+        hotelId: hotelId,
+        name: 'Jade Banquet Hall',
+        capacity: 250,
+        category: 'Party Hall',
+        description: 'Elegant chandelier banquet ideal for sangeet & receptions',
+        includedEquipment: const ['DJ & Sound System', 'Party Decor', 'LED Mood Lighting', 'Jain / Veg Live Counter'],
+        featureIds: const ['seed_hf_dj', 'seed_hf_decor', 'seed_hf_lighting', 'seed_hf_jain'],
+        isActive: true,
+        createdOn: now,
+      ),
+      Hall(
+        id: 'seed_hall_emerald',
+        hotelId: hotelId,
+        name: 'Emerald Conference Room',
+        capacity: 120,
+        category: 'Conference Hall',
+        description: 'Acoustic corporate hall with dual screens & break-out foyer',
+        includedEquipment: const ['HD Projector & Mics', 'Dual Projection Screens', 'AC & Power Backup', 'High-Speed WiFi'],
+        featureIds: const ['seed_hf_av', 'seed_hf_lighting', 'seed_hf_valet'],
+        isActive: true,
+        createdOn: now,
+      ),
+      Hall(
+        id: 'seed_hall_rooftop',
+        hotelId: hotelId,
+        name: 'Rooftop Terrace Lawn',
+        capacity: 300,
+        category: 'Rooftop / Lawn',
+        description: 'Open-air manicured lawn overlooking the Connaught Place skyline',
+        includedEquipment: const ['LED Mood Lighting', 'Live Band Setup', 'Photography & Videography', 'Valet Parking & Security'],
+        featureIds: const ['seed_hf_dj', 'seed_hf_lighting', 'seed_hf_band', 'seed_hf_photo', 'seed_hf_valet'],
+        isActive: true,
+        createdOn: now,
+      ),
+      Hall(
+        id: 'seed_hall_ruby',
+        hotelId: hotelId,
+        name: 'Ruby Kitty Lounge',
+        capacity: 60,
+        category: 'Kitty Lounge',
+        description: 'Intimate velvet lounge for kitty parties, showers & birthdays',
+        includedEquipment: const ['DJ & Sound System', 'Floral Stage Decor', 'Jain / Veg Live Counter'],
+        featureIds: const ['seed_hf_dj', 'seed_hf_decor', 'seed_hf_jain'],
+        isActive: true,
+        createdOn: now,
+      ),
+      Hall(
+        id: 'seed_hall_board',
+        hotelId: hotelId,
+        name: 'Executive Boardroom',
+        capacity: 24,
+        category: 'Executive Boardroom',
+        description: 'Mahogany boardroom with video conferencing & pantry service',
+        includedEquipment: const ['HD Projector & Mics', 'Video Conferencing System', 'AC & Power Backup'],
+        featureIds: const ['seed_hf_av'],
+        isActive: true,
+        createdOn: now,
+      ),
     ];
     await _putAll(_hotelDoc(hotelId).collection('halls'), halls);
 
@@ -572,53 +670,131 @@ extension DatabaseSeed on DatabaseService {
       PrivateEvent(
         id: 'seed_evt_1',
         hotelId: hotelId,
-        name: 'Sharma Wedding Reception',
+        name: 'Sharma Wedding & Sangeet',
         guestName: 'Rahul Sharma',
         guestPhone: '+919900112233',
         date: now.add(const Duration(days: 12)),
         startTime: '18:00',
         endTime: '23:30',
         hallIds: const ['seed_hall_grand'],
-        menuItemIds: const ['seed_m01', 'seed_m06', 'seed_m07', 'seed_m13'],
-        expectedPax: 180,
+        menuItemIds: const ['seed_m01', 'seed_m06', 'seed_m07', 'seed_m13', 'seed_m25'],
+        expectedPax: 380,
         status: EventStatus.confirmed,
-        pricing: const EventPricing(category: PricingCategory.perPax, perPaxRate: 1450, taxRuleId: 'seed_etax_18'),
-        advancePayment: 100000,
-        featureSelections: const [EventFeatureSelection(featureId: 'seed_hf_dj', isSelected: true, arrangement: 'management')],
+        pricing: const EventPricing(category: PricingCategory.perPax, perPaxRate: 1650, taxRuleId: 'seed_etax_18'),
+        advancePayment: 250000,
+        eventType: 'Wedding / Sangeet',
+        foodSource: 'inHouse',
+        foodNotes: 'Separate pure Jain counter; 4 live chaat stations',
+        seatingLayout: 'Round Tables + Dance Floor',
+        customAddOns: const ['Bride & Groom Entry Cold Pyro', 'Dhol Players (2)'],
+        featureSelections: const [
+          EventFeatureSelection(featureId: 'seed_hf_dj', isSelected: true, arrangement: 'management'),
+          EventFeatureSelection(featureId: 'seed_hf_decor', isSelected: true, arrangement: 'management'),
+          EventFeatureSelection(featureId: 'seed_hf_jain', isSelected: true, arrangement: 'management'),
+        ],
         createdOn: now,
       ),
       PrivateEvent(
         id: 'seed_evt_2',
         hotelId: hotelId,
-        name: 'FinTech Q4 Leadership Summit',
+        name: 'FinTech Q4 Corporate Conference',
         guestName: 'Meera Krishnan',
         guestPhone: '+919900112244',
         date: now.add(const Duration(days: 5)),
         startTime: '09:30',
-        endTime: '17:00',
-        hallIds: const ['seed_hall_board'],
-        menuItemIds: const ['seed_m03', 'seed_m18', 'seed_m20'],
-        expectedPax: 35,
-        status: EventStatus.draft,
-        pricing: const EventPricing(category: PricingCategory.package, basePrice: 85000, taxRuleId: 'seed_etax_18'),
-        advancePayment: 20000,
+        endTime: '17:30',
+        hallIds: const ['seed_hall_emerald'],
+        menuItemIds: const ['seed_m03', 'seed_m18', 'seed_m20', 'seed_m28'],
+        expectedPax: 95,
+        status: EventStatus.confirmed,
+        pricing: const EventPricing(category: PricingCategory.package, basePrice: 145000, taxRuleId: 'seed_etax_18'),
+        advancePayment: 50000,
+        eventType: 'Corporate Conference',
+        foodSource: 'mixed',
+        foodNotes: 'In-house tea/lunch buffet; boxed evening snacks from client bakery',
+        seatingLayout: 'Theatre Style',
+        customAddOns: const ['Registration Desk & Lanyards', 'High-Speed WiFi Voucher'],
+        featureSelections: const [
+          EventFeatureSelection(featureId: 'seed_hf_av', isSelected: true, arrangement: 'management'),
+          EventFeatureSelection(featureId: 'seed_hf_valet', isSelected: true, arrangement: 'management'),
+        ],
         createdOn: now,
       ),
       PrivateEvent(
         id: 'seed_evt_3',
         hotelId: hotelId,
-        name: 'Kapoor Anniversary Soiree',
-        guestName: 'Sanjay Kapoor',
+        name: 'South Delhi Ladies Kitty Party',
+        guestName: 'Poonam Bhatia',
         guestPhone: '+919900112255',
+        date: now.add(const Duration(days: 2)),
+        startTime: '13:00',
+        endTime: '17:00',
+        hallIds: const ['seed_hall_ruby'],
+        menuItemIds: const ['seed_m25', 'seed_m27', 'seed_m14', 'seed_m33', 'seed_m34'],
+        expectedPax: 42,
+        status: EventStatus.live,
+        pricing: const EventPricing(category: PricingCategory.perPax, perPaxRate: 950, taxRuleId: 'seed_etax_18'),
+        advancePayment: 20000,
+        eventType: 'Ladies Kitty Party',
+        foodSource: 'inHouse',
+        foodNotes: '100% vegetarian high-tea menu with no onion-garlic option',
+        seatingLayout: 'Cluster / Lounge Seating',
+        customAddOns: const ['Tambola & Anchor Host', 'Floral Photo Booth'],
+        featureSelections: const [
+          EventFeatureSelection(featureId: 'seed_hf_decor', isSelected: true, arrangement: 'management'),
+        ],
+        createdOn: now.subtract(const Duration(days: 3)),
+      ),
+      PrivateEvent(
+        id: 'seed_evt_4',
+        hotelId: hotelId,
+        name: 'Aarav\'s 50th Birthday Celebration',
+        guestName: 'Rajiv Malhotra',
+        guestPhone: '+919900112266',
+        date: now.add(const Duration(days: 18)),
+        startTime: '19:30',
+        endTime: '23:30',
+        hallIds: const ['seed_hall_rooftop'],
+        menuItemIds: const [],
+        expectedPax: 140,
+        status: EventStatus.draft,
+        pricing: const EventPricing(category: PricingCategory.package, basePrice: 120000, taxRuleId: 'seed_etax_18'),
+        advancePayment: 30000,
+        eventType: 'Birthday Celebration',
+        foodSource: 'outside',
+        foodNotes: 'Client bringing certified outside caterer; hotel provides crockery & service staff',
+        seatingLayout: 'Cocktail High-Tops + Buffet Line',
+        customAddOns: const ['Custom Cake Table Setup', 'Acoustic Saxophonist'],
+        featureSelections: const [
+          EventFeatureSelection(featureId: 'seed_hf_dj', isSelected: true, arrangement: 'customer'),
+          EventFeatureSelection(featureId: 'seed_hf_lighting', isSelected: true, arrangement: 'management'),
+        ],
+        createdOn: now,
+      ),
+      PrivateEvent(
+        id: 'seed_evt_5',
+        hotelId: hotelId,
+        name: 'Kapoor-Mehta Engagement Ceremony',
+        guestName: 'Sanjay Kapoor',
+        guestPhone: '+919900112277',
         date: now.subtract(const Duration(days: 6)),
         startTime: '19:00',
         endTime: '23:00',
         hallIds: const ['seed_hall_jade'],
-        menuItemIds: const ['seed_m02', 'seed_m09', 'seed_m15', 'seed_m23'],
-        expectedPax: 70,
+        menuItemIds: const [],
+        expectedPax: 210,
         status: EventStatus.closed,
-        pricing: const EventPricing(category: PricingCategory.perPax, perPaxRate: 1600, taxRuleId: 'seed_etax_18'),
-        advancePayment: 112000,
+        pricing: const EventPricing(category: PricingCategory.package, basePrice: 210000, taxRuleId: 'seed_etax_18'),
+        advancePayment: 210000,
+        eventType: 'Engagement Ceremony',
+        foodSource: 'none',
+        foodNotes: 'Venue-only booking; no catering required',
+        seatingLayout: 'U-Shape Stage View',
+        customAddOns: const ['Ring Ceremony Pedestal', 'Red Carpet Entrance'],
+        featureSelections: const [
+          EventFeatureSelection(featureId: 'seed_hf_photo', isSelected: true, arrangement: 'management'),
+          EventFeatureSelection(featureId: 'seed_hf_decor', isSelected: true, arrangement: 'management'),
+        ],
         createdOn: now.subtract(const Duration(days: 20)),
       ),
     ];
@@ -635,20 +811,30 @@ extension DatabaseSeed on DatabaseService {
     await _putAll(_hotelDoc(hotelId).collection('event_staff'), eventStaff);
 
     final eventIncidents = <EventIncident>[
-      EventIncident(id: 'seed_einc_1', hotelId: hotelId, eventId: 'seed_evt_3', title: 'Broken crystal wine glasses (6)', description: 'Accidental damage during toast', timestamp: now.subtract(const Duration(days: 6)), reportedBy: 'seed_user_waiter_1', financialImpact: 3600, isResolved: true, createdOn: now.subtract(const Duration(days: 6))),
+      EventIncident(id: 'seed_einc_1', hotelId: hotelId, eventId: 'seed_evt_5', title: 'Broken crystal wine glasses (6)', description: 'Accidental damage during toast', timestamp: now.subtract(const Duration(days: 6)), reportedBy: 'seed_user_waiter_1', financialImpact: 3600, isResolved: true, createdOn: now.subtract(const Duration(days: 6))),
     ];
     await _putAll(_hotelDoc(hotelId).collection('event_incidents'), eventIncidents);
   }
 
   /// Writes seed audit logs to ROOT `audit_logs` (matching DatabaseAudit).
   Future<void> _seedAuditLogs(String hotelId, DateTime now) async {
-    final logs = <AuditLog>[
-      AuditLog(id: 'seed_audit_1', actionType: AuditAction.create.name, performedBy: 'system', performedByRole: UserRole.owner.name, hotelId: hotelId, timestamp: now.subtract(const Duration(days: 2)), description: 'Tenant hotel and showcase seed data initialized'),
-      AuditLog(id: 'seed_audit_2', actionType: AuditAction.createPO.name, performedBy: 'seed_user_manager', performedByRole: UserRole.manager.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 6)), description: 'Created PO-2026-001 pending owner approval'),
-      AuditLog(id: 'seed_audit_3', actionType: AuditAction.checkIn.name, performedBy: 'seed_user_frontDesk', performedByRole: UserRole.frontDesk.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 3)), description: 'Checked in Kavita Deshmukh to Room 201'),
+    final entries = <(AuditLog log, String entity, String userName)>[
+      (AuditLog(id: 'seed_audit_1', actionType: AuditAction.create.name, performedBy: 'seed_user_waiter_1', performedByRole: UserRole.waiter.name, hotelId: hotelId, timestamp: now.subtract(const Duration(minutes: 28)), description: 'Fired rush order KOT for Table T2 (Sneha Reddy)'), 'order', 'Karan Mehta'),
+      (AuditLog(id: 'seed_audit_2', actionType: AuditAction.createPO.name, performedBy: 'seed_user_manager', performedByRole: UserRole.manager.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 6)), description: 'Created PO-2026-001 (Paneer & Fresh Cream) pending owner approval'), 'inventory', 'Ananya Verma'),
+      (AuditLog(id: 'seed_audit_3', actionType: AuditAction.statusChange.name, performedBy: 'seed_user_maintenance', performedByRole: UserRole.maintenance.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 5)), description: 'Marked Room 203 as Maintenance due to AC compressor trip'), 'room', 'Ramesh Yadav'),
+      (AuditLog(id: 'seed_audit_4', actionType: AuditAction.checkIn.name, performedBy: 'seed_user_frontDesk', performedByRole: UserRole.frontDesk.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 3)), description: 'Checked in Kavita Deshmukh to Deluxe Room 201'), 'booking', 'Riya Kapoor'),
+      (AuditLog(id: 'seed_audit_5', actionType: AuditAction.complete.name, performedBy: 'seed_user_manager', performedByRole: UserRole.manager.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 8)), description: 'Completed Restaurant Opening Checklist for morning shift'), 'checklists', 'Ananya Verma'),
+      (AuditLog(id: 'seed_audit_6', actionType: AuditAction.roleChange.name, performedBy: 'seed_user_owner', performedByRole: UserRole.owner.name, targetUserId: 'seed_user_waiter_2', hotelId: hotelId, timestamp: now.subtract(const Duration(days: 1)), description: 'Updated shift assignment for Deepak Nair to Garden Deck'), 'user', 'Vikram Singhania'),
+      (AuditLog(id: 'seed_audit_7', actionType: AuditAction.approve.name, performedBy: 'seed_user_owner', performedByRole: UserRole.owner.name, hotelId: hotelId, timestamp: now.subtract(const Duration(hours: 10)), description: 'Confirmed Sharma Wedding & Sangeet (380 pax, Grand Ballroom)'), 'events', 'Vikram Singhania'),
+      (AuditLog(id: 'seed_audit_8', actionType: AuditAction.update.name, performedBy: 'seed_user_manager', performedByRole: UserRole.manager.name, hotelId: hotelId, timestamp: now.subtract(const Duration(days: 2)), description: 'Updated capacity & lighting package for Rooftop Terrace Lawn'), 'hall', 'Ananya Verma'),
     ];
-    for (final log in logs) {
-      await _put(firestore.collection('audit_logs').doc(log.id), log.toJson());
+    for (final (log, entity, userName) in entries) {
+      await _put(firestore.collection('audit_logs').doc(log.id), {
+        ...log.toJson(),
+        'entity': entity,
+        'userName': userName,
+        'hotelId': hotelId,
+      });
     }
   }
 }

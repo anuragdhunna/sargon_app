@@ -6,6 +6,8 @@ class Hall extends BaseEntity {
   final String name;
   final int capacity;
   final String? description;
+  final String? category;
+  final List<String> includedEquipment;
   final List<String> featureIds;
   final bool isActive;
 
@@ -15,6 +17,8 @@ class Hall extends BaseEntity {
     required this.name,
     required this.capacity,
     this.description,
+    this.category,
+    this.includedEquipment = const [],
     this.featureIds = const [],
     this.isActive = true,
     super.createdBy,
@@ -33,6 +37,8 @@ class Hall extends BaseEntity {
     name,
     capacity,
     description,
+    category,
+    includedEquipment,
     featureIds,
     isActive,
   ];
@@ -43,6 +49,8 @@ class Hall extends BaseEntity {
     'name': name,
     'capacity': capacity,
     'description': description,
+    'category': category,
+    'includedEquipment': includedEquipment,
     'featureIds': featureIds,
     'isActive': isActive,
   };
@@ -53,6 +61,10 @@ class Hall extends BaseEntity {
     name: json['name'],
     capacity: (json['capacity'] as num).toInt(),
     description: json['description'],
+    category: json['category'] as String?,
+    includedEquipment: List<String>.from(
+      json['includedEquipment'] as List? ?? const [],
+    ),
     featureIds: List<String>.from(json['featureIds'] ?? []),
     isActive: json['isActive'] ?? true,
     createdBy: json['createdBy'],
@@ -68,6 +80,8 @@ class Hall extends BaseEntity {
     String? name,
     int? capacity,
     String? description,
+    String? category,
+    List<String>? includedEquipment,
     List<String>? featureIds,
     bool? isActive,
   }) {
@@ -77,6 +91,8 @@ class Hall extends BaseEntity {
       name: name ?? this.name,
       capacity: capacity ?? this.capacity,
       description: description ?? this.description,
+      category: category ?? this.category,
+      includedEquipment: includedEquipment ?? this.includedEquipment,
       featureIds: featureIds ?? this.featureIds,
       isActive: isActive ?? this.isActive,
       createdBy: createdBy,
@@ -216,10 +232,23 @@ class EventPricing extends Equatable {
   List<Object?> get props => [
     category,
     basePrice,
+    perPaxRate,
     addOns,
     manualPrice,
     taxRuleId,
   ];
+
+  /// Computes the event subtotal before taxes and service charges.
+  double computeSubtotal(int pax) {
+    final addOnsTotal = addOns.fold<double>(0.0, (sum, a) => sum + a.price);
+    final base = switch (category) {
+      PricingCategory.perPax => perPaxRate * pax,
+      PricingCategory.package => basePrice,
+      PricingCategory.hybrid => basePrice + (perPaxRate * pax),
+      PricingCategory.itemized => basePrice,
+    };
+    return base + addOnsTotal;
+  }
 
   Map<String, dynamic> toJson() => {
     'category': category.name,
@@ -296,6 +325,12 @@ class PrivateEvent extends BaseEntity {
   final double advancePayment;
   final String? notes;
   final List<EventFeatureSelection> featureSelections;
+  final String? eventType;
+  final String? foodSource; // 'inHouse', 'outside', 'mixed', 'none'
+  final String? foodNotes;
+  final String? customVenueName;
+  final String? seatingLayout;
+  final List<String> customAddOns;
 
   const PrivateEvent({
     required super.id,
@@ -314,6 +349,12 @@ class PrivateEvent extends BaseEntity {
     this.advancePayment = 0.0,
     this.notes,
     this.featureSelections = const [],
+    this.eventType,
+    this.foodSource,
+    this.foodNotes,
+    this.customVenueName,
+    this.seatingLayout,
+    this.customAddOns = const [],
     super.createdBy,
     super.createdOn,
     super.updatedBy,
@@ -341,6 +382,12 @@ class PrivateEvent extends BaseEntity {
     advancePayment,
     notes,
     featureSelections,
+    eventType,
+    foodSource,
+    foodNotes,
+    customVenueName,
+    seatingLayout,
+    customAddOns,
   ];
 
   @override
@@ -360,6 +407,12 @@ class PrivateEvent extends BaseEntity {
     'advancePayment': advancePayment,
     'notes': notes,
     'featureSelections': featureSelections.map((e) => e.toJson()).toList(),
+    'eventType': eventType,
+    'foodSource': foodSource,
+    'foodNotes': foodNotes,
+    'customVenueName': customVenueName,
+    'seatingLayout': seatingLayout,
+    'customAddOns': customAddOns,
   };
 
   factory PrivateEvent.fromJson(Map<String, dynamic> json) {
@@ -419,6 +472,14 @@ class PrivateEvent extends BaseEntity {
       updatedOn: BaseEntity.parseDateTime(json['updatedOn']),
       isDeleted: json['isDeleted'] ?? false,
       featureSelections: selections,
+      eventType: json['eventType'] as String?,
+      foodSource: json['foodSource'] as String?,
+      foodNotes: json['foodNotes'] as String?,
+      customVenueName: json['customVenueName'] as String?,
+      seatingLayout: json['seatingLayout'] as String?,
+      customAddOns: List<String>.from(
+        json['customAddOns'] as List? ?? const [],
+      ),
     );
   }
 
@@ -439,6 +500,12 @@ class PrivateEvent extends BaseEntity {
     double? advancePayment,
     String? notes,
     List<EventFeatureSelection>? featureSelections,
+    String? eventType,
+    String? foodSource,
+    String? foodNotes,
+    String? customVenueName,
+    String? seatingLayout,
+    List<String>? customAddOns,
   }) {
     return PrivateEvent(
       id: id ?? this.id,
@@ -462,6 +529,12 @@ class PrivateEvent extends BaseEntity {
       updatedOn: updatedOn,
       isDeleted: isDeleted,
       featureSelections: featureSelections ?? this.featureSelections,
+      eventType: eventType ?? this.eventType,
+      foodSource: foodSource ?? this.foodSource,
+      foodNotes: foodNotes ?? this.foodNotes,
+      customVenueName: customVenueName ?? this.customVenueName,
+      seatingLayout: seatingLayout ?? this.seatingLayout,
+      customAddOns: customAddOns ?? this.customAddOns,
     );
   }
 }

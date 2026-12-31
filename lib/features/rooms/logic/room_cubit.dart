@@ -331,12 +331,17 @@ class RoomCubit extends Cubit<RoomState> {
         // Create cleaning checklist
         final currentState = state;
         if (currentState is RoomLoaded) {
-          final room = currentState.rooms.firstWhere((r) => r.id == roomId);
-          checklistCubit.createCleaningChecklist(
-            hotelId: room.hotelId,
-            roomId: roomId,
-            roomNumber: room.roomNumber,
+          final roomIndex = currentState.rooms.indexWhere(
+            (r) => r.id == roomId,
           );
+          if (roomIndex != -1) {
+            final room = currentState.rooms[roomIndex];
+            checklistCubit.createCleaningChecklist(
+              hotelId: room.hotelId,
+              roomId: roomId,
+              roomNumber: room.roomNumber,
+            );
+          }
         }
       }
     } catch (e) {

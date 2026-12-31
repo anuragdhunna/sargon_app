@@ -41,6 +41,10 @@ class AppProviders extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = bootstrap.authCubit.state;
+    final initialHotelId = authState is AuthVerified ? authState.hotelId : '';
+    final initialUserId = authState is AuthVerified ? authState.userId : '1';
+
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<SecureStorageService>.value(
@@ -124,7 +128,12 @@ class AppProviders extends StatelessWidget {
               repository: InventoryRepository(),
             ),
           ),
-          BlocProvider<AttendanceCubit>(create: (context) => AttendanceCubit()),
+          BlocProvider<AttendanceCubit>(
+            create: (context) => AttendanceCubit(
+              hotelId: initialHotelId.isNotEmpty ? initialHotelId : null,
+              currentUserId: initialUserId,
+            ),
+          ),
           BlocProvider<IncidentCubit>(
             create: (context) =>
                 IncidentCubit(databaseService: bootstrap.databaseService),
@@ -147,21 +156,30 @@ class AppProviders extends StatelessWidget {
                 BillingCubit(databaseService: bootstrap.databaseService),
           ),
           BlocProvider<OfferCubit>(
-            create: (context) => OfferCubit(
-              offerRepository: context.read<OfferRepository>(),
-            )..loadOffers('hotel_1'), // TODO: Use actual hotelId from state
+            create: (context) {
+              final cubit = OfferCubit(
+                offerRepository: context.read<OfferRepository>(),
+              );
+              if (initialHotelId.isNotEmpty) {
+                cubit.loadOffers(initialHotelId);
+              }
+              return cubit;
+            },
           ),
           BlocProvider<DashboardCubit>(
             create: (context) =>
                 DashboardCubit(databaseService: bootstrap.databaseService),
           ),
           BlocProvider<LoyaltyCubit>(
-            create: (context) =>
-                LoyaltyCubit(
-                  loyaltyRepository: context.read<LoyaltyRepository>(),
-                )..loadLoyaltyData(
-                  'hotel_1',
-                ), // TODO: Use actual hotelId from state
+            create: (context) {
+              final cubit = LoyaltyCubit(
+                loyaltyRepository: context.read<LoyaltyRepository>(),
+              );
+              if (initialHotelId.isNotEmpty) {
+                cubit.loadLoyaltyData(initialHotelId);
+              }
+              return cubit;
+            },
           ),
           BlocProvider<NotificationCubit>(
             create: (context) => NotificationCubit(
@@ -182,7 +200,22 @@ class AppProviders extends StatelessWidget {
             ),
           ),
         ],
-        child: child,
+        child: BlocListener<AuthCubit, AuthState>(
+          listenWhen: (previous, current) =>
+              current is AuthVerified &&
+              (previous is! AuthVerified || previous.hotelId != current.hotelId),
+          listener: (context, state) {
+            if (state is AuthVerified && state.hotelId.isNotEmpty) {
+              context.read<AttendanceCubit>().setHotelId(
+                state.hotelId,
+                userId: state.userId,
+              );
+              context.read<OfferCubit>().loadOffers(state.hotelId);
+              context.read<LoyaltyCubit>().loadLoyaltyData(state.hotelId);
+            }
+          },
+          child: child,
+        ),
       ),
     );
   }

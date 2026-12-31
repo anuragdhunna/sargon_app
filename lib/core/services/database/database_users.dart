@@ -15,33 +15,94 @@ extension DatabaseUsers on DatabaseService {
     });
   }
 
+  bool _docBelongsToHotel(Map<String, dynamic> data, String hotelId) {
+    final docHotelId = data['hotelId'] as String?;
+    final docHotelIds = data['hotelIds'] as List<dynamic>?;
+    return docHotelId == hotelId ||
+        (docHotelIds != null && docHotelIds.contains(hotelId));
+  }
+
   /// Get user by ID
   Future<User?> getUser(String hotelId, String userId) async {
     final doc = await _usersRef().doc(userId).get();
     if (!doc.exists) return null;
-    return User.fromJson(doc.data() as Map<String, dynamic>);
+    final data = doc.data() as Map<String, dynamic>;
+    if (hotelId != 'system' &&
+        hotelId.isNotEmpty &&
+        !_docBelongsToHotel(data, hotelId)) {
+      return null;
+    }
+    return User.fromJson(data);
   }
 
-  /// Save user
+  /// Save user (enforces tenant scope when updating an existing record)
   Future<void> saveUser(User user) async {
-    await _usersRef().doc(user.id).set(user.toJson());
+    if (user.hotelId.isEmpty && user.hotelIds.isEmpty) {
+      throw ArgumentError('User must belong to at least one hotel.');
+    }
+    final ref = _usersRef().doc(user.id);
+    final existing = await ref.get();
+    if (existing.exists) {
+      final data = existing.data() as Map<String, dynamic>;
+      final sameHotel = user.hotelId.isNotEmpty &&
+          _docBelongsToHotel(data, user.hotelId);
+      final sharesAny = user.hotelIds.any(
+        (id) => id.isNotEmpty && _docBelongsToHotel(data, id),
+      );
+      if (!sameHotel && !sharesAny) {
+        throw StateError(
+          'Cannot modify user ${user.id} belonging to another hotel.',
+        );
+      }
+    }
+    await ref.set(user.toJson());
   }
 
-  /// Update user status
+  /// Update user status (enforces tenant scope unless called with 'system')
   Future<void> updateUserStatus(
     String hotelId,
     String userId,
     bool isActive,
   ) async {
-    await _usersRef().doc(userId).update({
+    final ref = _usersRef().doc(userId);
+    if (hotelId != 'system') {
+      if (hotelId.isEmpty) {
+        throw ArgumentError('hotelId must not be empty.');
+      }
+      final doc = await ref.get();
+      if (!doc.exists) {
+        throw StateError('User $userId not found.');
+      }
+      final data = doc.data() as Map<String, dynamic>;
+      if (!_docBelongsToHotel(data, hotelId)) {
+        throw StateError(
+          'Cannot update status for user $userId belonging to another hotel.',
+        );
+      }
+    }
+    await ref.update({
       'status': isActive ? UserStatus.active.name : UserStatus.inactive.name,
       'updatedAt': DateTime.now().toIso8601String(),
     });
   }
 
-  /// Delete user
+  /// Delete user (enforces tenant scope unless called with 'system')
   Future<void> deleteUser(String hotelId, String userId) async {
-    await _usersRef().doc(userId).delete();
+    final ref = _usersRef().doc(userId);
+    if (hotelId != 'system') {
+      if (hotelId.isEmpty) {
+        throw ArgumentError('hotelId must not be empty.');
+      }
+      final doc = await ref.get();
+      if (!doc.exists) return;
+      final data = doc.data() as Map<String, dynamic>;
+      if (!_docBelongsToHotel(data, hotelId)) {
+        throw StateError(
+          'Cannot delete user $userId belonging to another hotel.',
+        );
+      }
+    }
+    await ref.delete();
   }
 }
 

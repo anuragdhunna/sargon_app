@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/core/models/inventory_models.dart';
+import 'package:hotel_manager/core/models/user_model.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/inventory/purchase_orders/presentation/purchase_orders_screen.dart';
 import 'package:hotel_manager/features/inventory/stock/logic/inventory_cubit.dart';
 import 'package:hotel_manager/features/inventory/stock/logic/inventory_state.dart';
@@ -39,6 +42,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    final bool isReadOnly =
+        authState is AuthVerified && authState.role == UserRole.housekeeping;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Inventory Management'),
@@ -59,36 +66,38 @@ class _InventoryScreenState extends State<InventoryScreen> {
             fontSize: 10,
           ),
           const SizedBox(width: AppDesign.space2),
-          IconButtonWithLabel(
-            icon: Icons.inventory_2,
-            label: 'Receive',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const GoodsReceivingScreen(),
-                ),
-              );
-            },
-            isVertical: true,
-            iconSize: 20,
-            fontSize: 10,
-          ),
-          const SizedBox(width: AppDesign.space2),
-          IconButtonWithLabel(
-            icon: Icons.add,
-            label: 'Add',
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (context) => const AddInventoryItemDialog(),
-              );
-            },
-            isVertical: true,
-            iconSize: 20,
-            fontSize: 10,
-          ),
-          const SizedBox(width: AppDesign.space2),
+          if (!isReadOnly) ...[
+            IconButtonWithLabel(
+              icon: Icons.inventory_2,
+              label: 'Receive',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const GoodsReceivingScreen(),
+                  ),
+                );
+              },
+              isVertical: true,
+              iconSize: 20,
+              fontSize: 10,
+            ),
+            const SizedBox(width: AppDesign.space2),
+            IconButtonWithLabel(
+              icon: Icons.add,
+              label: 'Add',
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (context) => const AddInventoryItemDialog(),
+                );
+              },
+              isVertical: true,
+              iconSize: 20,
+              fontSize: 10,
+            ),
+            const SizedBox(width: AppDesign.space2),
+          ],
           IconButtonWithLabel(
             icon: Icons.local_shipping,
             label: 'GRN',
@@ -109,6 +118,21 @@ class _InventoryScreenState extends State<InventoryScreen> {
       ),
       body: BlocBuilder<InventoryCubit, InventoryState>(
         builder: (context, state) {
+          if (state is InventoryError) {
+            return EmptyState(
+              icon: Icons.error_outline,
+              title: 'Failed to Load Inventory',
+              message: state.message,
+              actionLabel: 'Retry',
+              onAction: () {
+                final auth = context.read<AuthCubit>().state;
+                if (auth is AuthVerified) {
+                  context.read<InventoryCubit>().loadInventory(auth.hotelId);
+                }
+              },
+            );
+          }
+
           if (state is! InventoryLoaded) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -154,24 +178,27 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     title: 'Low Stock Alerts',
                     subtitle: '${lowStockItems.length} items need reordering',
                     iconColor: AppDesign.error,
-                    action: FilledButton.icon(
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (context) =>
-                              ReorderDialog(preselectedItems: lowStockItems),
-                        );
-                      },
-                      icon: const Icon(Icons.shopping_cart, size: 18),
-                      label: const Text('Reorder All'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppDesign.error,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppDesign.space4,
-                          vertical: AppDesign.space2,
-                        ),
-                      ),
-                    ),
+                    action: isReadOnly
+                        ? null
+                        : FilledButton.icon(
+                            onPressed: () {
+                              showDialog(
+                                context: context,
+                                builder: (context) => ReorderDialog(
+                                  preselectedItems: lowStockItems,
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.shopping_cart, size: 18),
+                            label: const Text('Reorder All'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppDesign.error,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDesign.space4,
+                                vertical: AppDesign.space2,
+                              ),
+                            ),
+                          ),
                   ),
                   const SizedBox(height: AppDesign.space4),
                   SizedBox(
@@ -185,6 +212,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         return _buildLowStockCard(
                           context,
                           lowStockItems[index],
+                          isReadOnly: isReadOnly,
                         );
                       },
                     ),
@@ -243,14 +271,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  Widget _buildLowStockCard(BuildContext context, InventoryItem item) {
+  Widget _buildLowStockCard(
+    BuildContext context,
+    InventoryItem item, {
+    required bool isReadOnly,
+  }) {
     return PremiumInfoCard(
-      onTap: () {
-        showDialog(
-          context: context,
-          builder: (context) => ReorderDialog(preselectedItems: [item]),
-        );
-      },
+      onTap: isReadOnly
+          ? null
+          : () {
+              showDialog(
+                context: context,
+                builder: (context) => ReorderDialog(preselectedItems: [item]),
+              );
+            },
       child: SizedBox(
         width: 200,
         child: Column(
@@ -299,28 +333,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
               'Min: ${item.minQuantity.toStringAsFixed(0)}',
               style: AppDesign.labelSmall.copyWith(color: AppDesign.neutral500),
             ),
-            const SizedBox(height: AppDesign.space3),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) =>
-                        ReorderDialog(preselectedItems: [item]),
-                  );
-                },
-                icon: const Icon(Icons.shopping_cart, size: 16),
-                label: const Text('Reorder'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppDesign.error,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.space3,
-                    vertical: AppDesign.space2,
+            if (!isReadOnly) ...[
+              const SizedBox(height: AppDesign.space3),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    showDialog(
+                      context: context,
+                      builder: (context) =>
+                          ReorderDialog(preselectedItems: [item]),
+                    );
+                  },
+                  icon: const Icon(Icons.shopping_cart, size: 16),
+                  label: const Text('Reorder'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppDesign.error,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDesign.space3,
+                      vertical: AppDesign.space2,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),

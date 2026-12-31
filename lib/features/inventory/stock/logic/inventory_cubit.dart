@@ -96,19 +96,21 @@ class InventoryCubit extends Cubit<InventoryState> {
       await _repository.addStock(hotelId, inventoryItemId, quantity);
 
       if (state is InventoryLoaded) {
-        final item = (state as InventoryLoaded).items.firstWhere(
-          (i) => i.id == inventoryItemId,
-        );
-        _auditService.log(
-          hotelId: hotelId,
-          performedBy: userId,
-          performedByRole: userRole,
-          action: AuditAction.receive,
-          targetUserId: inventoryItemId,
-          description:
-              'Received stock for ${item.name}: +$quantity ${item.unit.name} via $grnNumber',
-          newData: {'grnNumber': grnNumber, 'quantityReceived': quantity},
-        );
+        final item = (state as InventoryLoaded).items
+            .where((i) => i.id == inventoryItemId)
+            .firstOrNull;
+        if (item != null) {
+          _auditService.log(
+            hotelId: hotelId,
+            performedBy: userId,
+            performedByRole: userRole,
+            action: AuditAction.receive,
+            targetUserId: inventoryItemId,
+            description:
+                'Received stock for ${item.name}: +$quantity ${item.unit.name} via $grnNumber',
+            newData: {'grnNumber': grnNumber, 'quantityReceived': quantity},
+          );
+        }
       }
     } catch (e) {
       emit(InventoryError('Failed to receive stock: $e'));

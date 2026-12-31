@@ -13,20 +13,22 @@ extension DatabaseInventory on DatabaseService {
   /// Stream all inventory items (real-time)
   Stream<List<InventoryItem>> streamInventory(String hotelId) {
     return _inventoryRef(hotelId).snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data() as Map<String, dynamic>;
-        return InventoryItem.fromJson(data);
-      }).toList();
+      return snapshot.docs
+          .map((doc) => doc.data() as Map<String, dynamic>)
+          .where((data) => data['isDeleted'] != true)
+          .map(InventoryItem.fromJson)
+          .toList();
     });
   }
 
   /// Get inventory items (one-time fetch)
   Future<List<InventoryItem>> getInventory(String hotelId) async {
     final snapshot = await _inventoryRef(hotelId).get();
-    return snapshot.docs.map((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return InventoryItem.fromJson(data);
-    }).toList();
+    return snapshot.docs
+        .map((doc) => doc.data() as Map<String, dynamic>)
+        .where((data) => data['isDeleted'] != true)
+        .map(InventoryItem.fromJson)
+        .toList();
   }
 
   /// Stream low stock items
@@ -56,20 +58,22 @@ extension DatabaseInventory on DatabaseService {
   /// Stream all vendors (real-time)
   Stream<List<Vendor>> streamVendors(String hotelId) {
     return _vendorsRef(hotelId).snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data() as Map<String, dynamic>;
-        return Vendor.fromJson(data);
-      }).toList();
+      return snapshot.docs
+          .map((doc) => doc.data() as Map<String, dynamic>)
+          .where((data) => data['isDeleted'] != true)
+          .map(Vendor.fromJson)
+          .toList();
     });
   }
 
   /// Get all vendors once
   Future<List<Vendor>> getVendors(String hotelId) async {
     final snapshot = await _vendorsRef(hotelId).get();
-    return snapshot.docs.map((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return Vendor.fromJson(data);
-    }).toList();
+    return snapshot.docs
+        .map((doc) => doc.data() as Map<String, dynamic>)
+        .where((data) => data['isDeleted'] != true)
+        .map(Vendor.fromJson)
+        .toList();
   }
 
   /// Save vendor
@@ -80,20 +84,22 @@ extension DatabaseInventory on DatabaseService {
   /// Stream all purchase orders (real-time)
   Stream<List<PurchaseOrder>> streamPurchaseOrders(String hotelId) {
     return _purchaseOrdersRef(hotelId).snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data() as Map<String, dynamic>;
-        return PurchaseOrder.fromJson(data);
-      }).toList();
+      return snapshot.docs
+          .map((doc) => doc.data() as Map<String, dynamic>)
+          .where((data) => data['isDeleted'] != true)
+          .map(PurchaseOrder.fromJson)
+          .toList();
     });
   }
 
   /// Get all purchase orders once
   Future<List<PurchaseOrder>> getPurchaseOrders(String hotelId) async {
     final snapshot = await _purchaseOrdersRef(hotelId).get();
-    return snapshot.docs.map((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return PurchaseOrder.fromJson(data);
-    }).toList();
+    return snapshot.docs
+        .map((doc) => doc.data() as Map<String, dynamic>)
+        .where((data) => data['isDeleted'] != true)
+        .map(PurchaseOrder.fromJson)
+        .toList();
   }
 
   /// Save purchase order
@@ -104,20 +110,22 @@ extension DatabaseInventory on DatabaseService {
   /// Stream all goods receipts (real-time)
   Stream<List<GoodsReceiptNote>> streamGoodsReceipts(String hotelId) {
     return _goodsReceiptsRef(hotelId).snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data() as Map<String, dynamic>;
-        return GoodsReceiptNote.fromJson(data);
-      }).toList();
+      return snapshot.docs
+          .map((doc) => doc.data() as Map<String, dynamic>)
+          .where((data) => data['isDeleted'] != true)
+          .map(GoodsReceiptNote.fromJson)
+          .toList();
     });
   }
 
   /// Get all goods receipts once
   Future<List<GoodsReceiptNote>> getGoodsReceipts(String hotelId) async {
     final snapshot = await _goodsReceiptsRef(hotelId).get();
-    return snapshot.docs.map((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return GoodsReceiptNote.fromJson(data);
-    }).toList();
+    return snapshot.docs
+        .map((doc) => doc.data() as Map<String, dynamic>)
+        .where((data) => data['isDeleted'] != true)
+        .map(GoodsReceiptNote.fromJson)
+        .toList();
   }
 
   /// Save goods receipt
@@ -125,31 +133,39 @@ extension DatabaseInventory on DatabaseService {
     await _goodsReceiptsRef(grn.hotelId).doc(grn.id).set(grn.toJson());
   }
 
-  /// Deduct stock for an item
+  /// Deduct stock for an item atomically, clamped at 0.
   Future<void> deductStock(
     String hotelId,
     String itemId,
     double quantity,
   ) async {
-    final doc = await _inventoryRef(hotelId).doc(itemId).get();
-    if (doc.exists) {
-      final current = InventoryItem.fromJson(
-        doc.data() as Map<String, dynamic>,
-      );
-      final newQty = current.quantity - quantity;
-      await updateInventoryQuantity(hotelId, itemId, newQty);
-    }
+    final docRef = _inventoryRef(hotelId).doc(itemId);
+    await _firestore.runTransaction((transaction) async {
+      final doc = await transaction.get(docRef);
+      if (!doc.exists) return;
+      final data = doc.data() as Map<String, dynamic>;
+      final currentQty = (data['quantity'] as num?)?.toDouble() ?? 0.0;
+      final newQty = (currentQty - quantity).clamp(0.0, double.infinity);
+      transaction.update(docRef, {
+        'quantity': newQty,
+        'updatedOn': DateTime.now().toIso8601String(),
+      });
+    });
   }
 
-  /// Add stock for an item
+  /// Add stock for an item atomically.
   Future<void> addStock(String hotelId, String itemId, double quantity) async {
-    final doc = await _inventoryRef(hotelId).doc(itemId).get();
-    if (doc.exists) {
-      final current = InventoryItem.fromJson(
-        doc.data() as Map<String, dynamic>,
-      );
-      final newQty = current.quantity + quantity;
-      await updateInventoryQuantity(hotelId, itemId, newQty);
-    }
+    final docRef = _inventoryRef(hotelId).doc(itemId);
+    await _firestore.runTransaction((transaction) async {
+      final doc = await transaction.get(docRef);
+      if (!doc.exists) return;
+      final data = doc.data() as Map<String, dynamic>;
+      final currentQty = (data['quantity'] as num?)?.toDouble() ?? 0.0;
+      final newQty = currentQty + quantity;
+      transaction.update(docRef, {
+        'quantity': newQty,
+        'updatedOn': DateTime.now().toIso8601String(),
+      });
+    });
   }
 }

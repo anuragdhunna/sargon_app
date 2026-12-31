@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/core/models/models.dart';
+import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:intl/intl.dart';
 
 class BookingDetailsDialog extends StatelessWidget {
@@ -10,7 +12,14 @@ class BookingDetailsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('EEE, MMM dd, yyyy');
-    final roomNumber = booking.roomId.replaceAll('room_', '');
+    final roomState = context.watch<RoomCubit>().state;
+    String roomNumber = booking.roomId.replaceAll('room_', '');
+    if (roomState is RoomLoaded) {
+      final index = roomState.rooms.indexWhere((r) => r.id == booking.roomId);
+      if (index != -1) {
+        roomNumber = roomState.rooms[index].roomNumber;
+      }
+    }
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

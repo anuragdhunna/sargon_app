@@ -63,32 +63,32 @@ class PurchaseOrderCubit extends Cubit<PurchaseOrderState> {
     required String userRole,
     required String hotelId,
   }) async {
-    final dateStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final sequence = (_orders.length + 1).toString().padLeft(4, '0');
-    final poNumber = 'PO-$dateStr-$sequence';
-
-    final settings = await _repository.getAppSettings(hotelId);
-    final status = settings.requiresPOApproval
-        ? POStatus.pendingApproval
-        : POStatus.sent;
-
-    final po = PurchaseOrder(
-      id: _uuid.v4(),
-      hotelId: hotelId,
-      poNumber: poNumber,
-      vendorId: vendorId,
-      vendorName: vendorName,
-      lineItems: lineItems,
-      status: status,
-      createdOn: DateTime.now(),
-      createdBy: createdBy,
-      expectedDeliveryDate: expectedDeliveryDate,
-      notes: notes,
-      shippingCost: shippingCost,
-      taxAmount: taxAmount,
-    );
-
     try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final sequence = (_orders.length + 1).toString().padLeft(4, '0');
+      final poNumber = 'PO-$dateStr-$sequence';
+
+      final settings = await _repository.getAppSettings(hotelId);
+      final status = settings.requiresPOApproval
+          ? POStatus.pendingApproval
+          : POStatus.sent;
+
+      final po = PurchaseOrder(
+        id: _uuid.v4(),
+        hotelId: hotelId,
+        poNumber: poNumber,
+        vendorId: vendorId,
+        vendorName: vendorName,
+        lineItems: lineItems,
+        status: status,
+        createdOn: DateTime.now(),
+        createdBy: createdBy,
+        expectedDeliveryDate: expectedDeliveryDate,
+        notes: notes,
+        shippingCost: shippingCost,
+        taxAmount: taxAmount,
+      );
+
       await _repository.savePurchaseOrder(po);
 
       if (status == POStatus.pendingApproval) {
@@ -137,9 +137,16 @@ class PurchaseOrderCubit extends Cubit<PurchaseOrderState> {
     try {
       final index = _orders.indexWhere((o) => o.id == poId);
       if (index != -1) {
-        final updatedPO = _orders[index].copyWith(
+        final existing = _orders[index];
+        final trimmedReason = reason?.trim();
+        final cancelNote = (trimmedReason != null && trimmedReason.isNotEmpty)
+            ? (existing.notes != null && existing.notes!.trim().isNotEmpty
+                  ? '${existing.notes}\nCancel Reason: $trimmedReason'
+                  : 'Reason: $trimmedReason')
+            : existing.notes;
+        final updatedPO = existing.copyWith(
           status: POStatus.cancelled,
-          notes: reason != null ? 'Reason: $reason' : null,
+          notes: cancelNote,
         );
         await _repository.savePurchaseOrder(updatedPO);
         _orders[index] = updatedPO;
@@ -176,28 +183,16 @@ class PurchaseOrderCubit extends Cubit<PurchaseOrderState> {
 
         if (itemIndex != -1) {
           final item = lineItems[itemIndex];
+          if (item.isCancelled || quantityReceived <= 0) return;
+
+          final updatedReceived = (item.receivedQuantity + quantityReceived)
+              .clamp(0.0, item.orderedQuantity)
+              .toDouble();
           lineItems[itemIndex] = item.copyWith(
-            receivedQuantity: item.receivedQuantity + quantityReceived,
+            receivedQuantity: updatedReceived,
           );
 
-          // Check if PO should be marked as completed or partial
-          var allReceived = true;
-          var anyReceived = false;
-          for (var li in lineItems) {
-            if (li.receivedQuantity < li.orderedQuantity && !li.isCancelled) {
-              allReceived = false;
-            }
-            if (li.receivedQuantity > 0) {
-              anyReceived = true;
-            }
-          }
-
-          POStatus newStatus = order.status;
-          if (allReceived) {
-            newStatus = POStatus.completed;
-          } else if (anyReceived) {
-            newStatus = POStatus.partial;
-          }
+          final newStatus = _recomputeStatus(lineItems, order.status);
 
           final updatedPO = order.copyWith(
             lineItems: lineItems,
@@ -266,7 +261,11 @@ class PurchaseOrderCubit extends Cubit<PurchaseOrderState> {
           final item = lineItems[itemIndex];
           lineItems[itemIndex] = item.copyWith(isCancelled: true);
 
-          final updatedPO = order.copyWith(lineItems: lineItems);
+          final newStatus = _recomputeStatus(lineItems, order.status);
+          final updatedPO = order.copyWith(
+            lineItems: lineItems,
+            status: newStatus,
+          );
           await _repository.savePurchaseOrder(updatedPO);
           _orders[index] = updatedPO;
           emit(PurchaseOrderLoaded(List.from(_orders)));
@@ -287,6 +286,27 @@ class PurchaseOrderCubit extends Cubit<PurchaseOrderState> {
         PurchaseOrderError('Failed to cancel PO line item: ${e.toString()}'),
       );
     }
+  }
+
+  POStatus _recomputeStatus(
+    List<POLineItem> lineItems,
+    POStatus currentStatus,
+  ) {
+    final activeItems = lineItems.where((li) => !li.isCancelled).toList();
+    if (activeItems.isEmpty) {
+      return POStatus.cancelled;
+    }
+    final allReceived = activeItems.every(
+      (li) => li.receivedQuantity >= li.orderedQuantity,
+    );
+    if (allReceived) {
+      return POStatus.completed;
+    }
+    final anyReceived = activeItems.any((li) => li.receivedQuantity > 0);
+    if (anyReceived) {
+      return POStatus.partial;
+    }
+    return currentStatus;
   }
 
   PurchaseOrder? getPOById(String id) {

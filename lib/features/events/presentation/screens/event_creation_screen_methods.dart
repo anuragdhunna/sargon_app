@@ -112,14 +112,136 @@ extension _EventCreationScreenMethods on _EventCreationScreenState {
     );
   }
 
+  Widget _buildTaxRuleDropdown(EventState state) {
+    final taxRules = state.eventTaxRules;
+    if (taxRules.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppDesign.neutral100,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          'No tax rules configured. Please add one in Settings > Taxes.',
+          style: AppDesign.bodySmall.copyWith(color: AppDesign.neutral600),
+        ),
+      );
+    }
+
+    return AppDropdown<String>(
+      label: 'Initial Tax Rule',
+      initialValue: _selectedTaxRuleId,
+      items: taxRules
+          .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
+          .toList(),
+      onChanged: (val) => setState(() => _selectedTaxRuleId = val),
+    );
+  }
+
+  Widget _buildDynamicFeaturesSection(EventState state) {
+    final availableFeatureIds = state.halls
+        .where((h) => _selectedHallIds.contains(h.id))
+        .expand((h) => h.featureIds)
+        .toSet();
+
+    if (availableFeatureIds.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('No additional hall features for selected halls.'),
+      );
+    }
+
+    final features = state.hallFeatures
+        .where((f) => availableFeatureIds.contains(f.id))
+        .toList();
+
+    return AppCard(
+      child: Column(
+        children: features.map((feature) {
+          final selectionIndex = _featureSelections.indexWhere(
+            (s) => s.featureId == feature.id,
+          );
+          final isSelected =
+              selectionIndex != -1 &&
+              _featureSelections[selectionIndex].isSelected;
+          final arrangement = selectionIndex != -1
+              ? _featureSelections[selectionIndex].arrangement ?? 'customer'
+              : 'customer';
+
+          return Column(
+            children: [
+              if (features.indexOf(feature) != 0) const Divider(height: 32),
+              SwitchListTile(
+                value: isSelected,
+                onChanged: (val) {
+                  setState(() {
+                    if (selectionIndex != -1) {
+                      _featureSelections[selectionIndex] =
+                          _featureSelections[selectionIndex].copyWith(
+                            isSelected: val,
+                          );
+                    } else {
+                      _featureSelections.add(
+                        EventFeatureSelection(
+                          featureId: feature.id,
+                          isSelected: val,
+                          arrangement: 'customer',
+                        ),
+                      );
+                    }
+                  });
+                },
+                title: Text(feature.name, style: AppDesign.bodyLarge),
+                subtitle: Text(
+                  feature.description ??
+                      (isSelected ? 'Requested' : 'Not Required'),
+                  style: AppDesign.bodySmall,
+                ),
+                activeThumbColor: AppDesign.primaryStart,
+                contentPadding: EdgeInsets.zero,
+              ),
+              if (isSelected) ...[
+                const SizedBox(height: 8),
+                AppDropdown<String>(
+                  label: 'Arranged By',
+                  initialValue: arrangement,
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'customer',
+                      child: Text('Customer'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'management',
+                      child: Text('Management'),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    setState(() {
+                      if (selectionIndex != -1) {
+                        _featureSelections[selectionIndex] =
+                            _featureSelections[selectionIndex].copyWith(
+                              arrangement: val,
+                            );
+                      }
+                    });
+                  },
+                ),
+              ],
+            ],
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _buildConflictWarning() {
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.red.withOpacity(0.1),
+        color: Colors.red.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.red.withOpacity(0.3)),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [

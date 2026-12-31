@@ -5,14 +5,17 @@ extension DatabaseMenu on DatabaseService {
       _hotelDoc(hotelId).collection('menu_items');
 
   /// Stream all menu items
-  Stream<List<MenuItem>> streamMenuItems(String hotelId) {
+  Stream<List<MenuItem>> streamMenuItems(
+    String hotelId, {
+    bool includeUnavailable = false,
+  }) {
     return _menuItemsRef(hotelId).snapshots().map((snapshot) {
       return snapshot.docs
           .map((doc) {
             final data = doc.data() as Map<String, dynamic>;
             return MenuItem.fromJson(data);
           })
-          .where((item) => item.isAvailable)
+          .where((item) => includeUnavailable || item.isAvailable)
           .toList();
     });
   }

@@ -133,7 +133,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
           final allRooms = state.rooms;
           final bookings = state.activeBookings;
-          final filteredRooms = context.read<RoomCubit>().getFilteredRooms();
+          final filteredRooms = _filterRooms(
+            context.read<RoomCubit>().getFilteredRooms(),
+          );
 
           return Column(
             children: [
@@ -150,29 +152,73 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
               // Room Grid
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: GridView.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 6,
-                          childAspectRatio: 1.0,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
+                child: filteredRooms.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.meeting_room_outlined,
+                              size: 64,
+                              color: AppDesign.neutral400,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'No rooms match your filters',
+                              style: AppDesign.titleMedium.copyWith(
+                                color: AppDesign.neutral600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: () {
+                                setState(() => _selectedCategory = null);
+                                context.read<RoomCubit>().setFilters(
+                                  availableOnly: false,
+                                );
+                              },
+                              child: const Text('Clear Filters'),
+                            ),
+                          ],
                         ),
-                    itemCount: filteredRooms.length,
-                    itemBuilder: (context, index) {
-                      final room = filteredRooms[index];
-                      final booking = bookings[room.id];
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth;
+                            final crossAxisCount = width < 600
+                                ? 2
+                                : width < 900
+                                ? 3
+                                : width < 1200
+                                ? 4
+                                : width < 1500
+                                ? 5
+                                : 6;
+                            return GridView.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: crossAxisCount,
+                                    childAspectRatio: 1.0,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
+                              itemCount: filteredRooms.length,
+                              itemBuilder: (context, index) {
+                                final room = filteredRooms[index];
+                                final booking = bookings[room.id];
 
-                      return _RoomCard(
-                        room: room,
-                        booking: booking,
-                        onTap: () => _handleRoomClick(room, booking),
-                      );
-                    },
-                  ),
-                ),
+                                return _RoomCard(
+                                  room: room,
+                                  booking: booking,
+                                  onTap: () => _handleRoomClick(room, booking),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
               ),
             ],
           );

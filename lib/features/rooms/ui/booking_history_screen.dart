@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/theme/app_design.dart';
@@ -22,6 +24,17 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String? _selectedRoomId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final authState = context.read<AuthCubit>().state;
+      if (authState is AuthVerified) {
+        context.read<RoomCubit>().loadRooms(authState.hotelId);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -164,12 +177,23 @@ class _BookingHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('MMM dd, yyyy');
+    final roomState = context.watch<RoomCubit>().state;
+    String roomNumber = booking.roomId.replaceAll('room_', '');
+    if (roomState is RoomLoaded) {
+      final index = roomState.rooms.indexWhere((r) => r.id == booking.roomId);
+      if (index != -1) {
+        roomNumber = roomState.rooms[index].roomNumber;
+      }
+    }
 
     return AppCard(
       onTap: () {
         showDialog(
           context: context,
-          builder: (context) => BookingDetailsDialog(booking: booking),
+          builder: (_) => BlocProvider.value(
+            value: context.read<RoomCubit>(),
+            child: BookingDetailsDialog(booking: booking),
+          ),
         );
       },
       child: Padding(
@@ -188,7 +212,7 @@ class _BookingHistoryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    booking.roomId.replaceAll('room_', ''),
+                    roomNumber,
                     style: AppDesign.titleLarge.copyWith(
                       color: AppDesign.primaryStart,
                       fontWeight: FontWeight.bold,

@@ -8,14 +8,17 @@ import 'package:hotel_manager/features/staff_mgmt/data/user_model.dart';
 import 'package:uuid/uuid.dart';
 
 class PerformanceRepository {
-  final AttendanceRepository _attendanceRepo;
+  final AttendanceRepository? _attendanceRepo;
   final AuditService _auditService;
+  final String? _hotelId;
 
   PerformanceRepository({
     AttendanceRepository? attendanceRepo,
     AuditService? auditService,
-  }) : _attendanceRepo = attendanceRepo ?? AttendanceRepository(),
-       _auditService = auditService ?? AuditService();
+    String? hotelId,
+  }) : _attendanceRepo = attendanceRepo,
+       _auditService = auditService ?? AuditService(),
+       _hotelId = hotelId;
 
   /// Calculate comprehensive performance metrics for an employee
   Future<EmployeePerformance> getEmployeePerformance(
@@ -27,7 +30,14 @@ class PerformanceRepository {
     final now = DateTime.now();
     final thirtyDaysAgo = now.subtract(const Duration(days: 30));
 
-    final attendanceHistory = await _attendanceRepo.getHistory(user.id);
+    final attendanceRepo =
+        _attendanceRepo ??
+        AttendanceRepository(
+          hotelId: (_hotelId != null && _hotelId.isNotEmpty)
+              ? _hotelId
+              : user.hotelId,
+        );
+    final attendanceHistory = await attendanceRepo.getHistory(user.id);
 
     // Calculate attendance metrics
     int daysPresent = 0;

@@ -12,6 +12,7 @@ extension DatabaseRooms on DatabaseService {
             .map((doc) {
               try {
                 final roomData = doc.data() as Map<String, dynamic>;
+                if (roomData['isDeleted'] == true) return null;
                 return Room.fromJson(roomData);
               } catch (e) {
                 debugPrint('Error parsing room: $e');
@@ -70,6 +71,7 @@ extension DatabaseRooms on DatabaseService {
             .map((doc) {
               try {
                 final bookingData = doc.data() as Map<String, dynamic>;
+                if (bookingData['isDeleted'] == true) return null;
                 return Booking.fromJson(bookingData);
               } catch (e) {
                 debugPrint('Error parsing booking: $e');

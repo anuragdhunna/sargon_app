@@ -117,7 +117,7 @@ extension DatabaseEvents on DatabaseService {
   ) async {
     await _eventsRef(hotelId).doc(eventId).update({
       'status': status.name,
-      'updatedAt': DateTime.now().toIso8601String(),
+      'updatedOn': DateTime.now().toIso8601String(),
     });
   }
 

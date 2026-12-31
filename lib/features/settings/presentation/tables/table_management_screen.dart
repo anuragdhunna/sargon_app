@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/core/models/models.dart';
+import 'package:hotel_manager/core/services/database_service.dart';
 import 'package:hotel_manager/features/settings/data/repositories/settings_repository.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
@@ -26,6 +27,17 @@ class _TableManagementContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    if (authState is! AuthVerified) {
+      return Scaffold(
+        backgroundColor: AppDesign.neutral50,
+        appBar: AppBar(title: const Text('Table Management')),
+        body: const Center(
+          child: Text('Authentication required to manage tables.'),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
       appBar: AppBar(title: const Text('Table Management')),
@@ -36,8 +48,9 @@ class _TableManagementContent extends StatelessWidget {
             _buildHeader(context, 'Tables', () => _showAddTableDialog(context)),
             const SizedBox(height: 16),
             StreamBuilder<List<TableEntity>>(
-              stream: context.read<SettingsRepository>().streamTables(
-                (context.read<AuthCubit>().state as AuthVerified).hotelId,
+              stream: DatabaseTables(context.read<DatabaseService>()).streamTables(
+                authState.hotelId,
+                includeInactive: true,
               ),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
@@ -85,6 +98,25 @@ class _TableManagementContent extends StatelessWidget {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (!table.isActive)
+                              Container(
+                                margin: const EdgeInsets.only(right: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'Inactive',
+                                  style: TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
                             IconButton(
                               icon: const Icon(Icons.edit, size: 20),
                               onPressed: () =>

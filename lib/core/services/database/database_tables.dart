@@ -5,14 +5,17 @@ extension DatabaseTables on DatabaseService {
       _hotelDoc(hotelId).collection('tables');
 
   /// Stream all tables
-  Stream<List<TableEntity>> streamTables(String hotelId) {
+  Stream<List<TableEntity>> streamTables(
+    String hotelId, {
+    bool includeInactive = false,
+  }) {
     return _tablesRef(hotelId).snapshots().map((snapshot) {
       return snapshot.docs
           .map((doc) {
             final data = doc.data() as Map<String, dynamic>;
             return TableEntity.fromJson(data);
           })
-          .where((t) => t.isActive)
+          .where((t) => includeInactive || t.isActive)
           .toList();
     });
   }

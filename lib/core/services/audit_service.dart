@@ -42,6 +42,7 @@ class AuditService implements IAuditService {
   final DatabaseService _databaseService;
   final SessionService? _sessionService;
   final _uuid = const Uuid();
+  List<AuditLog> _cachedLogs = const [];
 
   AuditService._internal({
     required DatabaseService databaseService,
@@ -68,9 +69,9 @@ class AuditService implements IAuditService {
   Future<void> log({
     String? hotelId,
     String? userId, // Legacy
-    String? userName, // Legacy
+    String? userName,
     String? userRole, // Legacy
-    String? entity, // Legacy
+    String? entity,
     String? entityId, // Legacy
     required AuditAction action,
     required String description,
@@ -84,6 +85,8 @@ class AuditService implements IAuditService {
     final log = AuditLog(
       id: _uuid.v4(),
       hotelId: hotelId,
+      entity: entity,
+      userName: userName,
       timestamp: DateTime.now(),
       actionType: action.name,
       performedBy: performedBy ?? userId ?? 'system',
@@ -95,6 +98,7 @@ class AuditService implements IAuditService {
     );
 
     await _databaseService.saveAuditLog(log);
+    _cachedLogs = [log, ..._cachedLogs];
   }
 
   @override
@@ -110,8 +114,8 @@ class AuditService implements IAuditService {
     final effectivePerformer = performer ?? _sessionService?.currentUser;
 
     if (effectivePerformer == null) {
-      // Fallback to system log if no performer available
       return log(
+        hotelId: hotelId,
         action: action,
         description: description,
         targetUserId: targetUserId,
@@ -122,6 +126,7 @@ class AuditService implements IAuditService {
 
     return log(
       hotelId: hotelId ?? effectivePerformer.hotelId,
+      userName: effectivePerformer.name,
       performedBy: effectivePerformer.id,
       performedByRole: effectivePerformer.role.name,
       action: action,
@@ -135,16 +140,29 @@ class AuditService implements IAuditService {
   /// Stream all logs for a hotel
   @override
   Stream<List<AuditLog>> streamAuditLogs(String hotelId) {
-    return _databaseService.streamAuditLogs(hotelId);
+    return _databaseService.streamAuditLogs(hotelId).map((logs) {
+      _cachedLogs = logs;
+      return logs;
+    });
   }
 
   /// Stream all logs globally (for Super Admin)
   Stream<List<AuditLog>> streamAllLogs() {
-    return _databaseService.streamAllAuditLogs();
+    return _databaseService.streamAllAuditLogs().map((logs) {
+      _cachedLogs = logs;
+      return logs;
+    });
   }
 
-  /// Legacy method for backward compatibility - use streamAllLogs instead
+  /// Fetch all logs from Firestore once
+  Future<List<AuditLog>> fetchAllLogs() async {
+    final logs = await _databaseService.getAllAuditLogs();
+    _cachedLogs = logs;
+    return logs;
+  }
+
+  /// Synchronous snapshot of the latest fetched/streamed logs (for legacy callers)
   List<AuditLog> getAllLogs() {
-    return []; // Return empty list as logs are now reactive
+    return List.unmodifiable(_cachedLogs);
   }
 }

@@ -37,12 +37,44 @@ class _VendorPaymentScreenState extends State<VendorPaymentScreen> {
           Expanded(
             child: BlocBuilder<VendorCubit, VendorState>(
               builder: (context, vendorState) {
+                if (vendorState is VendorError) {
+                  return EmptyState(
+                    icon: Icons.error_outline,
+                    title: 'Failed to Load Vendors',
+                    message: vendorState.message,
+                    actionLabel: 'Retry',
+                    onAction: () {
+                      final auth = context.read<AuthCubit>().state;
+                      if (auth is AuthVerified) {
+                        context.read<VendorCubit>().loadVendors(auth.hotelId);
+                      }
+                    },
+                  );
+                }
+
                 if (vendorState is! VendorLoaded) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
                 return BlocBuilder<PurchaseOrderCubit, PurchaseOrderState>(
                   builder: (context, poState) {
+                    if (poState is PurchaseOrderError) {
+                      return EmptyState(
+                        icon: Icons.error_outline,
+                        title: 'Failed to Load Purchase Orders',
+                        message: poState.message,
+                        actionLabel: 'Retry',
+                        onAction: () {
+                          final auth = context.read<AuthCubit>().state;
+                          if (auth is AuthVerified) {
+                            context
+                                .read<PurchaseOrderCubit>()
+                                .loadPurchaseOrders(auth.hotelId);
+                          }
+                        },
+                      );
+                    }
+
                     if (poState is! PurchaseOrderLoaded) {
                       return const Center(child: CircularProgressIndicator());
                     }
@@ -61,7 +93,7 @@ class _VendorPaymentScreenState extends State<VendorPaymentScreen> {
                       }).toList();
                     }
 
-                    // Calculate outstanding amounts per vendor
+                    // Calculate outstanding amounts per vendor (active payable POs only)
                     final vendorPayments = vendors
                         .map((Vendor vendor) {
                           final vendorPOs = poState.orders
@@ -69,7 +101,11 @@ class _VendorPaymentScreenState extends State<VendorPaymentScreen> {
                               .toList();
 
                           final outstandingPOs = vendorPOs
-                              .where((po) => po.status != POStatus.cancelled)
+                              .where(
+                                (po) =>
+                                    po.status == POStatus.sent ||
+                                    po.status == POStatus.partial,
+                              )
                               .toList();
 
                           final totalOutstanding = outstandingPOs.fold<double>(

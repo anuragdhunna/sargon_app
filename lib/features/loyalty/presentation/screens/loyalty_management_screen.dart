@@ -309,7 +309,10 @@ class _TierFormDialogState extends State<_TierFormDialog> {
                       name: 'earnMultiplier',
                       label: 'Earn Multiplier',
                       keyboardType: TextInputType.number,
-                      validator: FormBuilderValidators.required(),
+                      validator: FormBuilderValidators.compose([
+                        FormBuilderValidators.required(),
+                        FormBuilderValidators.numeric(),
+                      ]),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -318,7 +321,10 @@ class _TierFormDialogState extends State<_TierFormDialog> {
                       name: 'redeemMultiplier',
                       label: 'Redeem Multiplier',
                       keyboardType: TextInputType.number,
-                      validator: FormBuilderValidators.required(),
+                      validator: FormBuilderValidators.compose([
+                        FormBuilderValidators.required(),
+                        FormBuilderValidators.numeric(),
+                      ]),
                     ),
                   ),
                 ],
@@ -343,8 +349,10 @@ class _TierFormDialogState extends State<_TierFormDialog> {
                     'tier_${DateTime.now().millisecondsSinceEpoch}',
                 name: val['name'],
                 minSpend: double.parse(val['minSpend']),
-                earnMultiplier: double.parse(val['earnMultiplier']),
-                redeemMultiplier: double.parse(val['redeemMultiplier']),
+                earnMultiplier:
+                    double.tryParse(val['earnMultiplier'] ?? '') ?? 1.0,
+                redeemMultiplier:
+                    double.tryParse(val['redeemMultiplier'] ?? '') ?? 1.0,
                 isActive: widget.tier?.isActive ?? true,
               );
               context.read<LoyaltyCubit>().saveTier(newTier);
@@ -412,7 +420,10 @@ class _RuleFormDialogState extends State<_RuleFormDialog> {
                 name: 'minBillAmount',
                 label: 'Min Bill Amount',
                 keyboardType: TextInputType.number,
-                validator: FormBuilderValidators.required(),
+                validator: FormBuilderValidators.compose([
+                  FormBuilderValidators.required(),
+                  FormBuilderValidators.numeric(),
+                ]),
               ),
             ],
           ),
@@ -434,7 +445,8 @@ class _RuleFormDialogState extends State<_RuleFormDialog> {
                     'rule_${DateTime.now().millisecondsSinceEpoch}',
                 earnType: val['earnType'],
                 earnValue: double.parse(val['earnValue']),
-                minBillAmount: double.parse(val['minBillAmount']),
+                minBillAmount:
+                    double.tryParse(val['minBillAmount'] ?? '') ?? 0,
                 isActive: widget.rule?.isActive ?? true,
               );
               context.read<LoyaltyCubit>().saveRule(newRule);

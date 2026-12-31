@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/core/models/restaurant_models.dart';
+import 'package:hotel_manager/core/services/database_service.dart';
 import 'package:hotel_manager/features/settings/data/repositories/settings_repository.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
@@ -14,6 +15,17 @@ class MenuManagementScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    if (authState is! AuthVerified) {
+      return Scaffold(
+        backgroundColor: AppDesign.neutral50,
+        appBar: AppBar(title: const Text('Menu Management')),
+        body: const Center(
+          child: Text('Authentication required to manage menu items.'),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
       appBar: AppBar(title: const Text('Menu Management')),
@@ -24,8 +36,9 @@ class MenuManagementScreen extends StatelessWidget {
             _buildHeader(context, 'Menu Items', () => _navigateToForm(context)),
             const SizedBox(height: 16),
             StreamBuilder<List<MenuItem>>(
-              stream: context.read<SettingsRepository>().streamMenuItems(
-                (context.read<AuthCubit>().state as AuthVerified).hotelId,
+              stream: DatabaseMenu(context.read<DatabaseService>()).streamMenuItems(
+                authState.hotelId,
+                includeUnavailable: true,
               ),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {

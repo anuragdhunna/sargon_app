@@ -45,11 +45,14 @@ extension DatabaseBilling on DatabaseService {
   }
 
   /// stream tax rules
-  Stream<List<TaxRule>> streamTaxRules(String hotelId) {
+  Stream<List<TaxRule>> streamTaxRules(
+    String hotelId, {
+    bool includeInactive = false,
+  }) {
     return _taxRulesRef(hotelId).snapshots().map((snapshot) {
       return snapshot.docs
           .map((doc) => TaxRule.fromJson(doc.data() as Map<String, dynamic>))
-          .where((rule) => rule.isActive)
+          .where((rule) => includeInactive || rule.isActive)
           .toList();
     });
   }

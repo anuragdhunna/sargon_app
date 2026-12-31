@@ -44,8 +44,12 @@ class _ReorderDialogState extends State<ReorderDialog> {
     setState(() {
       for (var item in lowStockItems) {
         /// Calculate suggested reorder quantity: (min - current) * 1.5 for 50% buffer
+        /// When quantity == minQuantity (deficit <= 0), suggest at least max(1, minQuantity) or 5.
         final deficit = item.minQuantity - item.quantity;
-        final suggestedQty = (deficit * 1.5).ceil().toDouble();
+        final rawSuggested = (deficit * 1.5).ceil().toDouble();
+        final suggestedQty = rawSuggested > 0
+            ? rawSuggested
+            : (item.minQuantity >= 1 ? item.minQuantity : 5.0);
 
         _reorderItems[item.id] = _ReorderItemInput(
           item: item,

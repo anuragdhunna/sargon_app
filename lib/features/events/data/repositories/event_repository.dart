@@ -166,7 +166,18 @@ class EventRepository extends BaseFirestoreRepository<PrivateEvent> {
     return _hotelCol(hotelId, 'event_taxes')
         .where('isDeleted', isEqualTo: false)
         .snapshots()
-        .map((s) => s.docs.map((d) => TaxRule.fromJson(d.data())).toList());
+        .asyncMap((s) async {
+          final eventRules = s.docs
+              .map((d) => TaxRule.fromJson(d.data()))
+              .toList();
+          if (eventRules.isNotEmpty) return eventRules;
+
+          final fallback = await _hotelCol(hotelId, 'taxRules').get();
+          return fallback.docs
+              .map((d) => TaxRule.fromJson(d.data()))
+              .where((r) => !r.isDeleted && r.isActive)
+              .toList();
+        });
   }
 
   Future<List<TaxRule>> fetchEventTaxRules(String hotelId) async {
@@ -174,7 +185,16 @@ class EventRepository extends BaseFirestoreRepository<PrivateEvent> {
       hotelId,
       'event_taxes',
     ).where('isDeleted', isEqualTo: false).get();
-    return snapshot.docs.map((doc) => TaxRule.fromJson(doc.data())).toList();
+    final eventRules = snapshot.docs
+        .map((doc) => TaxRule.fromJson(doc.data()))
+        .toList();
+    if (eventRules.isNotEmpty) return eventRules;
+
+    final fallback = await _hotelCol(hotelId, 'taxRules').get();
+    return fallback.docs
+        .map((doc) => TaxRule.fromJson(doc.data()))
+        .where((r) => !r.isDeleted && r.isActive)
+        .toList();
   }
 
   Stream<List<EventIncident>> streamEventIncidents(String eventId) {

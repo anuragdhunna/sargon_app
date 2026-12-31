@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/logic/goods_receipt_cubit.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/data/goods_receipt_model.dart';
 
@@ -99,6 +101,23 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
           Expanded(
             child: BlocBuilder<GoodsReceiptCubit, GoodsReceiptState>(
               builder: (context, state) {
+                if (state is GoodsReceiptError) {
+                  return EmptyState(
+                    icon: Icons.error_outline,
+                    title: 'Failed to Load GRNs',
+                    message: state.message,
+                    actionLabel: 'Retry',
+                    onAction: () {
+                      final authState = context.read<AuthCubit>().state;
+                      if (authState is AuthVerified) {
+                        context.read<GoodsReceiptCubit>().loadGoodsReceipts(
+                          authState.hotelId,
+                        );
+                      }
+                    },
+                  );
+                }
+
                 if (state is! GoodsReceiptLoaded) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -216,7 +235,9 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                 child: _buildInfoItem(
                   icon: Icons.person,
                   label: 'Received By',
-                  value: grn.receivedBy,
+                  value: grn.receivedByName.isNotEmpty
+                      ? grn.receivedByName
+                      : grn.receivedBy,
                 ),
               ),
             ],
@@ -256,7 +277,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                     ),
                     const SizedBox(width: AppDesign.space2),
                     Text(
-                      'View PO: ${grn.purchaseOrderId}',
+                      'View PO: ${grn.purchaseOrderNumber ?? grn.purchaseOrderId}',
                       style: AppDesign.bodySmall.copyWith(
                         color: AppDesign.primaryStart,
                         fontWeight: FontWeight.w600,

@@ -5,6 +5,7 @@ import 'package:hotel_manager/theme/app_design.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/billing/logic/billing_cubit.dart';
 import 'package:hotel_manager/features/billing/logic/billing_state.dart';
+import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:hotel_manager/core/services/database_service.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
@@ -14,7 +15,7 @@ import 'package:hotel_manager/core/services/pdf_service.dart';
 import 'package:hotel_manager/features/orders/presentation/order_history/ui/order_history_screen.dart';
 import 'package:intl/intl.dart';
 
-class RoomFolioScreen extends StatelessWidget {
+class RoomFolioScreen extends StatefulWidget {
   final String bookingId;
 
   const RoomFolioScreen({super.key, required this.bookingId});
@@ -22,107 +23,169 @@ class RoomFolioScreen extends StatelessWidget {
   static const String routeName = '/folio/:bookingId';
 
   @override
+  State<RoomFolioScreen> createState() => _RoomFolioScreenState();
+}
+
+class _RoomFolioScreenState extends State<RoomFolioScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthVerified && authState.hotelId.isNotEmpty) {
+      context.read<BillingCubit>().loadBillingData(hotelId: authState.hotelId);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final databaseService = context.read<DatabaseService>();
 
-    return Scaffold(
-      backgroundColor: AppDesign.neutral50,
-      appBar: AppBar(
-        title: const Text('Room Folio & Charges'),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.print, color: AppDesign.primaryStart),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Folio export coming soon — use Print Consolidated Folio below.',
-                  ),
-                ),
-              );
-            },
-            tooltip: 'Print Folio',
-          ),
-        ],
-      ),
-      body: BlocBuilder<AuthCubit, AuthState>(
-        builder: (context, authState) {
-          final hotelId = authState is AuthVerified
-              ? authState.hotelId
-              : 'default';
-          return StreamBuilder<RoomFolio?>(
-            stream: databaseService.streamFolio(hotelId, bookingId),
-            builder: (context, folioSnapshot) {
-              return BlocBuilder<BillingCubit, BillingState>(
-                builder: (context, billingState) {
-                  if (billingState is BillingLoading ||
-                      folioSnapshot.connectionState ==
-                          ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
+    return BlocBuilder<AuthCubit, AuthState>(
+      builder: (context, authState) {
+        if (authState is! AuthVerified || authState.hotelId.isEmpty) {
+          return Scaffold(
+            backgroundColor: AppDesign.neutral50,
+            appBar: AppBar(
+              title: const Text('Room Folio & Charges'),
+              backgroundColor: Colors.white,
+              elevation: 0,
+            ),
+            body: const Center(
+              child: Text('Please sign in to view this room folio.'),
+            ),
+          );
+        }
 
-                  final folio = folioSnapshot.data;
-                  final bills = billingState is BillingLoaded
-                      ? billingState.bills
-                            .where((b) => b.bookingId == bookingId)
-                            .toList()
-                      : <Bill>[];
+        final hotelId = authState.hotelId;
+        return StreamBuilder<RoomFolio?>(
+          stream: databaseService.streamFolio(hotelId, widget.bookingId),
+          builder: (context, folioSnapshot) {
+            return BlocBuilder<BillingCubit, BillingState>(
+              builder: (context, billingState) {
+                return BlocBuilder<RoomCubit, RoomState>(
+                  builder: (context, roomState) {
+                    final folio = folioSnapshot.data;
+                    final bills = billingState is BillingLoaded
+                        ? billingState.bills
+                              .where((b) => b.bookingId == widget.bookingId)
+                              .toList()
+                        : <Bill>[];
+                    final Booking? booking = roomState is RoomLoaded
+                        ? roomState.allBookings.cast<Booking?>().firstWhere(
+                            (b) => b?.id == widget.bookingId,
+                            orElse: () => null,
+                          )
+                        : null;
 
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _FolioHeader(bookingId: bookingId),
-                        const SizedBox(height: 24),
-                        _ChargesSummary(
-                          bookingId: bookingId,
-                          bills: bills,
-                          folio: folio,
-                          onPrint: () => PdfService.generateConsolidatedFolio(
-                            bookingId,
-                            bills,
-                            bills.fold(0, (sum, b) => sum + b.grandTotal),
-                            bills.fold(0, (sum, b) => sum + b.paidAmount),
+                    final double roomTariff = booking?.totalAmount ?? 0.0;
+                    final double roomAdvance = booking?.paidAmount ?? 0.0;
+                    final double posTotal = bills.fold(
+                      0.0,
+                      (sum, b) => sum + b.grandTotal,
+                    );
+                    final double otherCharges =
+                        (folio != null && folio.totalAmount > posTotal)
+                            ? folio.totalAmount - posTotal
+                            : 0.0;
+                    final double totalCharges =
+                        roomTariff + posTotal + otherCharges;
+                    final double posPaid = bills.fold(
+                      0.0,
+                      (sum, b) => sum + b.paidAmount,
+                    );
+                    final double totalPaid = roomAdvance + posPaid;
+                    final double balance = totalCharges - totalPaid;
+
+                    final isLoading =
+                        billingState is BillingLoading ||
+                        folioSnapshot.connectionState ==
+                            ConnectionState.waiting;
+
+                    void exportPdf() => PdfService.generateConsolidatedFolio(
+                      widget.bookingId,
+                      bills,
+                      totalCharges,
+                      totalPaid,
+                    );
+
+                    return Scaffold(
+                      backgroundColor: AppDesign.neutral50,
+                      appBar: AppBar(
+                        title: const Text('Room Folio & Charges'),
+                        backgroundColor: Colors.white,
+                        elevation: 0,
+                        actions: [
+                          IconButton(
+                            icon: const Icon(
+                              Icons.print,
+                              color: AppDesign.primaryStart,
+                            ),
+                            onPressed: isLoading ? null : exportPdf,
+                            tooltip: 'Print Folio',
                           ),
-                        ),
-                        const SizedBox(height: 24),
-                        const Text(
-                          'Details of Charges',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        ...bills.map((bill) => _BillItemCard(bill: bill)),
-                        if (bills.isEmpty)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 40),
-                              child: Text(
-                                'No restaurant bills linked to this room yet.',
+                        ],
+                      ),
+                      body: isLoading
+                          ? const Center(child: CircularProgressIndicator())
+                          : SingleChildScrollView(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _FolioHeader(
+                                    bookingId: widget.bookingId,
+                                    status: balance <= 0 ? 'Settled' : 'Active',
+                                  ),
+                                  const SizedBox(height: 24),
+                                  _ChargesSummary(
+                                    bookingId: widget.bookingId,
+                                    bills: bills,
+                                    folio: folio,
+                                    booking: booking,
+                                    onPrint: exportPdf,
+                                  ),
+                                  const SizedBox(height: 24),
+                                  const Text(
+                                    'Details of Charges',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  ...bills.map(
+                                    (bill) => _BillItemCard(bill: bill),
+                                  ),
+                                  if (bills.isEmpty)
+                                    const Center(
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 40,
+                                        ),
+                                        child: Text(
+                                          'No restaurant bills linked to this room yet.',
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          );
-        },
-      ),
+                    );
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 }
 
 class _FolioHeader extends StatelessWidget {
   final String bookingId;
-  const _FolioHeader({required this.bookingId});
+  final String status;
+  const _FolioHeader({required this.bookingId, required this.status});
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +218,7 @@ class _FolioHeader extends StatelessWidget {
               ],
             ),
           ),
-          _StatusBadge(status: 'Active'),
+          _StatusBadge(status: status),
         ],
       ),
     );
@@ -166,20 +229,30 @@ class _ChargesSummary extends StatelessWidget {
   final String bookingId;
   final List<Bill> bills;
   final RoomFolio? folio;
+  final Booking? booking;
   final VoidCallback onPrint;
 
   const _ChargesSummary({
     required this.bookingId,
     required this.bills,
     this.folio,
+    this.booking,
     required this.onPrint,
   });
 
   @override
   Widget build(BuildContext context) {
-    final double posTotal = bills.fold(0, (sum, b) => sum + b.grandTotal);
-    final double totalPaid = bills.fold(0, (sum, b) => sum + b.paidAmount);
-    final double balance = posTotal - totalPaid;
+    final double roomTariff = booking?.totalAmount ?? 0.0;
+    final double roomAdvance = booking?.paidAmount ?? 0.0;
+    final double posTotal = bills.fold(0.0, (sum, b) => sum + b.grandTotal);
+    final double otherCharges =
+        (folio != null && folio!.totalAmount > posTotal)
+            ? folio!.totalAmount - posTotal
+            : 0.0;
+    final double totalCharges = roomTariff + posTotal + otherCharges;
+    final double totalPaid =
+        roomAdvance + bills.fold(0.0, (sum, b) => sum + b.paidAmount);
+    final double balance = totalCharges - totalPaid;
 
     return AppCard(
       color: AppDesign.primaryStart,
@@ -190,12 +263,20 @@ class _ChargesSummary extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _SummaryItem(
-                label: 'POS Charges',
-                value: '₹$posTotal',
+                label: 'Room Tariff',
+                value: _formatCurrency(roomTariff),
                 light: true,
               ),
-              _SummaryItem(label: 'Misc Charges', value: '₹0', light: true),
-              _SummaryItem(label: 'Other', value: '₹0', light: true),
+              _SummaryItem(
+                label: 'POS Charges',
+                value: _formatCurrency(posTotal),
+                light: true,
+              ),
+              _SummaryItem(
+                label: 'Advance Paid',
+                value: _formatCurrency(roomAdvance),
+                light: true,
+              ),
             ],
           ),
           const Divider(height: 32, color: Colors.white24),
@@ -210,7 +291,7 @@ class _ChargesSummary extends StatelessWidget {
                     style: AppDesign.bodySmall.copyWith(color: Colors.white70),
                   ),
                   Text(
-                    '₹$balance',
+                    _formatCurrency(balance),
                     style: AppDesign.headlineMedium.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -251,6 +332,13 @@ class _ChargesSummary extends StatelessWidget {
     );
   }
 
+  static String _formatCurrency(double amount) {
+    final normalized = amount % 1 == 0
+        ? amount.toStringAsFixed(0)
+        : amount.toStringAsFixed(2);
+    return '₹$normalized';
+  }
+
   void _showSettlementDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -286,7 +374,8 @@ class _ChargesSummary extends StatelessWidget {
     Navigator.pop(context); // Close dialog
 
     final authState = context.read<AuthCubit>().state;
-    final hotelId = authState is AuthVerified ? authState.hotelId : 'default';
+    if (authState is! AuthVerified || authState.hotelId.isEmpty) return;
+    final hotelId = authState.hotelId;
 
     await context.read<BillingCubit>().settleFolio(
       bookingId: bookingId,

@@ -38,8 +38,17 @@ class POSelectionWidget extends StatelessWidget {
                 return const Text('No pending purchase orders found.');
               }
 
+              final matchingPO = selectedPO == null
+                  ? null
+                  : approvedPOs
+                        .cast<PurchaseOrder?>()
+                        .firstWhere(
+                          (po) => po?.id == selectedPO?.id,
+                          orElse: () => null,
+                        );
+
               return DropdownButtonFormField<PurchaseOrder>(
-                value: selectedPO,
+                value: matchingPO,
                 decoration: const InputDecoration(
                   labelText: 'Purchase Order',
                   border: OutlineInputBorder(),

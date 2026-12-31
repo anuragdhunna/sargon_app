@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import '../../../../core/models/models.dart';
@@ -7,11 +8,31 @@ part 'event_state.dart';
 
 class EventCubit extends Cubit<EventState> {
   final EventRepository _repository;
+  final Map<String, StreamSubscription<dynamic>> _subs = {};
   String? _hotelId;
 
   EventRepository get repository => _repository;
 
   EventCubit(this._repository) : super(const EventInitial());
+
+  void _listen<T>(
+    String key,
+    Stream<T> stream,
+    void Function(T data) onData, {
+    void Function(Object error)? onError,
+  }) {
+    _subs[key]?.cancel();
+    _subs[key] = stream.listen(onData, onError: onError);
+  }
+
+  @override
+  Future<void> close() async {
+    for (final sub in _subs.values) {
+      await sub.cancel();
+    }
+    _subs.clear();
+    return super.close();
+  }
 
   void setHotelId(String hotelId) {
     _hotelId = hotelId;
@@ -25,38 +46,50 @@ class EventCubit extends Cubit<EventState> {
   }
 
   void streamHalls() {
+    final currentHotelId = _hotelId;
+    if (currentHotelId == null || currentHotelId.isEmpty) {
+      emit(
+        state.copyWith(
+          status: EventStatusType.error,
+          message: 'HotelId not set in EventCubit',
+        ),
+      );
+      return;
+    }
     emit(state.copyWith(status: EventStatusType.loading));
-    _repository
-        .streamHalls(hotelId)
-        .listen(
-          (halls) => emit(
-            state.copyWith(halls: halls, status: EventStatusType.loaded),
-          ),
-          onError: (e) => emit(
-            state.copyWith(
-              status: EventStatusType.error,
-              message: e.toString(),
-            ),
-          ),
-        );
+    _listen<List<Hall>>(
+      'halls',
+      _repository.streamHalls(currentHotelId),
+      (halls) =>
+          emit(state.copyWith(halls: halls, status: EventStatusType.loaded)),
+      onError: (e) => emit(
+        state.copyWith(status: EventStatusType.error, message: e.toString()),
+      ),
+    );
   }
 
   void streamMenuItems() {
-    _repository
-        .streamMenuItems(hotelId)
-        .listen((items) => emit(state.copyWith(menuItems: items)));
+    _listen<List<MenuItem>>(
+      'menuItems',
+      _repository.streamMenuItems(hotelId),
+      (items) => emit(state.copyWith(menuItems: items)),
+    );
   }
 
   void streamVendors() {
-    _repository
-        .streamVendors(hotelId)
-        .listen((vendors) => emit(state.copyWith(vendors: vendors)));
+    _listen<List<Vendor>>(
+      'vendors',
+      _repository.streamVendors(hotelId),
+      (vendors) => emit(state.copyWith(vendors: vendors)),
+    );
   }
 
   void streamStaff() {
-    _repository
-        .streamStaff(hotelId)
-        .listen((staff) => emit(state.copyWith(staff: staff)));
+    _listen<List<User>>(
+      'staff',
+      _repository.streamStaff(hotelId),
+      (staff) => emit(state.copyWith(staff: staff)),
+    );
   }
 
   Future<void> saveVendor(Vendor vendor) async {
@@ -71,19 +104,15 @@ class EventCubit extends Cubit<EventState> {
 
   void streamEvents() {
     emit(state.copyWith(status: EventStatusType.loading));
-    _repository
-        .streamEvents(hotelId)
-        .listen(
-          (events) => emit(
-            state.copyWith(events: events, status: EventStatusType.loaded),
-          ),
-          onError: (e) => emit(
-            state.copyWith(
-              status: EventStatusType.error,
-              message: e.toString(),
-            ),
-          ),
-        );
+    _listen<List<PrivateEvent>>(
+      'events',
+      _repository.streamEvents(hotelId),
+      (events) =>
+          emit(state.copyWith(events: events, status: EventStatusType.loaded)),
+      onError: (e) => emit(
+        state.copyWith(status: EventStatusType.error, message: e.toString()),
+      ),
+    );
   }
 
   Future<void> saveHall(Hall hall) async {
@@ -96,9 +125,9 @@ class EventCubit extends Cubit<EventState> {
     }
   }
 
-  Future<void> saveEvent(PrivateEvent event) async {
+  Future<void> saveEvent(PrivateEvent event, {bool forceSave = false}) async {
     try {
-      if (checkConflicts(event)) {
+      if (!forceSave && checkConflicts(event)) {
         emit(
           state.copyWith(
             status: EventStatusType.error,
@@ -181,17 +210,19 @@ class EventCubit extends Cubit<EventState> {
   }
 
   void streamEventPOs(String eventId) {
-    _repository
-        .streamEventPOs(eventId)
-        .listen((pos) => emit(state.copyWith(eventPOs: pos)));
+    _listen<List<EventPO>>(
+      'eventPOs',
+      _repository.streamEventPOs(eventId),
+      (pos) => emit(state.copyWith(eventPOs: pos)),
+    );
   }
 
   void streamStaffAssignments(String eventId) {
-    _repository
-        .streamStaffAssignments(eventId)
-        .listen(
-          (assignments) => emit(state.copyWith(assignments: assignments)),
-        );
+    _listen<List<EventStaffAssignment>>(
+      'assignments',
+      _repository.streamStaffAssignments(eventId),
+      (assignments) => emit(state.copyWith(assignments: assignments)),
+    );
   }
 
   Future<void> saveStaffAssignment(EventStaffAssignment assignment) async {
@@ -205,15 +236,19 @@ class EventCubit extends Cubit<EventState> {
   }
 
   void streamEventTaxRules() {
-    _repository
-        .streamEventTaxRules(hotelId)
-        .listen((rules) => emit(state.copyWith(eventTaxRules: rules)));
+    _listen<List<TaxRule>>(
+      'eventTaxRules',
+      _repository.streamEventTaxRules(hotelId),
+      (rules) => emit(state.copyWith(eventTaxRules: rules)),
+    );
   }
 
   void streamEventIncidents(String eventId) {
-    _repository
-        .streamEventIncidents(eventId)
-        .listen((incidents) => emit(state.copyWith(eventIncidents: incidents)));
+    _listen<List<EventIncident>>(
+      'eventIncidents',
+      _repository.streamEventIncidents(eventId),
+      (incidents) => emit(state.copyWith(eventIncidents: incidents)),
+    );
   }
 
   Future<void> saveEventIncident(EventIncident incident) async {
@@ -331,9 +366,26 @@ class EventCubit extends Cubit<EventState> {
   }
 
   void streamHallFeatures() {
-    _repository
-        .streamHallFeatures(hotelId)
-        .listen((features) => emit(state.copyWith(hallFeatures: features)));
+    final currentHotelId = _hotelId;
+    if (currentHotelId == null || currentHotelId.isEmpty) {
+      emit(
+        state.copyWith(
+          status: EventStatusType.error,
+          message: 'HotelId not set in EventCubit',
+        ),
+      );
+      return;
+    }
+    _listen<List<HallFeature>>(
+      'hallFeatures',
+      _repository.streamHallFeatures(currentHotelId),
+      (features) => emit(
+        state.copyWith(hallFeatures: features, status: EventStatusType.loaded),
+      ),
+      onError: (e) => emit(
+        state.copyWith(status: EventStatusType.error, message: e.toString()),
+      ),
+    );
   }
 
   Future<void> saveHallFeature(HallFeature feature) async {

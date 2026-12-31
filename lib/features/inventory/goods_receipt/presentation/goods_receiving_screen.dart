@@ -53,9 +53,17 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
     }
   }
 
+  void _disposeReceivingItems() {
+    for (final input in _receivingItems) {
+      input.dispose();
+    }
+    _receivingItems.clear();
+  }
+
   void _initializeReceivingItems(PurchaseOrder po) {
+    _disposeReceivingItems();
     _receivingItems = po.lineItems
-        .where((item) => item.pendingQuantity > 0)
+        .where((item) => !item.isCancelled && item.pendingQuantity > 0)
         .map((item) {
           return ReceivingItemInput(
             lineItem: item,
@@ -70,10 +78,9 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
     _vendorNameController.dispose();
     _deliveryPersonNameController.dispose();
     _deliveryPersonPhoneController.dispose();
+    _invoiceNumberController.dispose();
     _notesController.dispose();
-    for (var input in _receivingItems) {
-      input.dispose();
-    }
+    _disposeReceivingItems();
     super.dispose();
   }
 
@@ -195,19 +202,30 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
       userRole: authState.role.name,
     );
 
+    if (!mounted) return;
+
+    final grnState = context.read<GoodsReceiptCubit>().state;
     setState(() {
       _isSubmitting = false;
     });
 
-    if (mounted) {
-      Navigator.pop(context);
+    if (grnState is GoodsReceiptError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Goods received successfully! Inventory updated.'),
-          backgroundColor: Colors.green,
+        SnackBar(
+          content: Text(grnState.message),
+          backgroundColor: Colors.red,
         ),
       );
+      return;
     }
+
+    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Goods received successfully! Inventory updated.'),
+        backgroundColor: Colors.green,
+      ),
+    );
   }
 
   @override
@@ -263,7 +281,7 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
                         _initializeReceivingItems(po);
                         _vendorNameController.text = po.vendorName ?? '';
                       } else {
-                        _receivingItems.clear();
+                        _disposeReceivingItems();
                         _vendorNameController.clear();
                       }
                     });

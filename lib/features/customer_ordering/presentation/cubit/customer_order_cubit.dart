@@ -9,6 +9,11 @@ import 'package:hotel_manager/features/inventory/logic/stock_manager_service.dar
 import 'customer_order_state.dart';
 
 class CustomerOrderCubit extends Cubit<CustomerOrderState> {
+  static const int maxNotesLength = 200;
+  static const int maxCustomerNameLength = 80;
+  static const int maxItemQuantity = 50;
+  static const int maxPaxCount = 50;
+
   final SettingsRepository _settingsRepository;
   final DatabaseService _databaseService;
   final OfferRepository _offerRepository;
@@ -72,12 +77,15 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
   }
 
   void updateSearchQuery(String query) {
+    final sanitized = query.length > maxCustomerNameLength
+        ? query.substring(0, maxCustomerNameLength)
+        : query;
     emit(
       state.copyWith(
-        searchQuery: query,
+        searchQuery: sanitized,
         filteredItems: _getFilteredList(
           state.allMenuItems,
-          query,
+          sanitized,
           state.selectedCategory,
         ),
       ),
@@ -102,7 +110,16 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
   }
 
   void updatePax(int pax) {
-    emit(state.copyWith(paxCount: pax));
+    emit(state.copyWith(paxCount: pax.clamp(1, maxPaxCount)));
+  }
+
+  String? _sanitizeNotes(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    return trimmed.length > maxNotesLength
+        ? trimmed.substring(0, maxNotesLength)
+        : trimmed;
   }
 
   void addToCart(
@@ -111,21 +128,24 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
     String? notes,
     CourseType course,
   ) {
+    final safeQty = quantity.clamp(1, maxItemQuantity);
+    final safeNotes = _sanitizeNotes(notes);
     final cart = List<OrderItem>.from(state.cart);
     final existingIndex = cart.indexWhere(
-      (i) => i.menuItemId == item.id && i.notes == notes && i.course == course,
+      (i) =>
+          i.menuItemId == item.id && i.notes == safeNotes && i.course == course,
     );
 
     if (existingIndex != -1) {
-      cart[existingIndex] = cart[existingIndex].copyWith(
-        quantity: cart[existingIndex].quantity + quantity,
-      );
+      final mergedQty =
+          (cart[existingIndex].quantity + safeQty).clamp(1, maxItemQuantity);
+      cart[existingIndex] = cart[existingIndex].copyWith(quantity: mergedQty);
     } else {
       cart.add(
         OrderItem.fromMenuItem(
           item,
-          quantity: quantity,
-          notes: notes,
+          quantity: safeQty,
+          notes: safeNotes,
           course: course,
         ),
       );
@@ -142,8 +162,8 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
     final cart = List<OrderItem>.from(state.cart);
     if (index >= 0 && index < cart.length) {
       cart[index] = cart[index].copyWith(
-        quantity: quantity,
-        notes: Optional(notes),
+        quantity: quantity.clamp(1, maxItemQuantity),
+        notes: Optional(_sanitizeNotes(notes)),
       );
       emit(state.copyWith(cart: cart));
     }
@@ -192,7 +212,10 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
       final autoFiredItems = <OrderItem>[];
       final processedItems = await Future.wait(
         state.cart.map((item) async {
-          var updatedItem = item;
+          var updatedItem = item.copyWith(
+            quantity: item.quantity.clamp(1, maxItemQuantity),
+            notes: Optional(_sanitizeNotes(item.notes)),
+          );
 
           // Happy Hour Check
           if (item.discountAmount == 0 && !item.isComplimentary) {

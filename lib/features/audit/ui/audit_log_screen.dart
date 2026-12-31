@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_manager/core/models/audit_log.dart';
+import 'package:hotel_manager/core/models/user_model.dart';
 import 'package:hotel_manager/core/services/audit_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
@@ -102,40 +103,69 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                   );
                 }
 
+                final useAllLogs =
+                    authState.role == UserRole.superAdmin ||
+                    authState.hotelId.isEmpty ||
+                    authState.hotelId == 'system';
+                final stream = useAllLogs
+                    ? AuditService().streamAllLogs()
+                    : AuditService().streamAuditLogs(authState.hotelId);
+
                 return StreamBuilder<List<AuditLog>>(
-                  stream: AuditService().streamAuditLogs(authState.hotelId),
+                  stream: stream,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(child: CircularProgressIndicator());
                     }
 
                     if (snapshot.hasError) {
-                      return Center(child: Text('Error: ${snapshot.error}'));
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                size: 48,
+                                color: Colors.red.shade400,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Unable to load audit logs',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '${snapshot.error}',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Colors.grey.shade600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
                     }
 
                     final logs = snapshot.data ?? [];
-                    final filteredLogs = logs
-                        .where((log) {
-                          final query = _searchQuery.toLowerCase();
-                          final matchesQuery =
-                              log.description.toLowerCase().contains(query) ||
-                              log.userName.toLowerCase().contains(query) ||
-                              log.entity.toLowerCase().contains(query);
+                    final filteredLogs = logs.where((log) {
+                      final query = _searchQuery.toLowerCase();
+                      final matchesQuery =
+                          log.description.toLowerCase().contains(query) ||
+                          log.userName.toLowerCase().contains(query) ||
+                          log.entity.toLowerCase().contains(query);
 
-                          final matchesEntity =
-                              _selectedEntity == null ||
-                              log.entity.toLowerCase() ==
-                                  _selectedEntity!.toLowerCase();
+                      final matchesEntity =
+                          _selectedEntity == null ||
+                          log.entity.toLowerCase() ==
+                              _selectedEntity!.toLowerCase();
 
-                          final matchesAction =
-                              _selectedAction == null ||
-                              log.action == _selectedAction;
+                      final matchesAction =
+                          _selectedAction == null ||
+                          log.action == _selectedAction;
 
-                          return matchesQuery && matchesEntity && matchesAction;
-                        })
-                        .toList()
-                        .reversed
-                        .toList();
+                      return matchesQuery && matchesEntity && matchesAction;
+                    }).toList();
 
                     if (filteredLogs.isEmpty) {
                       return const Center(child: Text('No logs found'));

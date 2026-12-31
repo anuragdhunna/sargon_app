@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:form_builder_validators/form_builder_validators.dart';
+import 'package:hotel_manager/core/utils/build_context_ext.dart';
 import 'package:hotel_manager/theme/app_design.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/offers/logic/offer_cubit.dart';
@@ -172,6 +173,7 @@ class _OfferCard extends StatelessWidget {
               Switch(
                 value: offer.isActive,
                 onChanged: (val) {
+                  // Offer has no copyWith; preserve all fields when toggling.
                   final updated = Offer(
                     hotelId: offer.hotelId,
                     id: offer.id,
@@ -179,8 +181,24 @@ class _OfferCard extends StatelessWidget {
                     offerType: offer.offerType,
                     discountType: offer.discountType,
                     discountValue: offer.discountValue,
+                    applicableItemIds: offer.applicableItemIds,
+                    applicableCategoryIds: offer.applicableCategoryIds,
+                    applicableDays: offer.applicableDays,
+                    startTime: offer.startTime,
+                    endTime: offer.endTime,
+                    validFrom: offer.validFrom,
+                    validTo: offer.validTo,
+                    minBillAmount: offer.minBillAmount,
+                    maxDiscountAmount: offer.maxDiscountAmount,
+                    usageLimitPerDay: offer.usageLimitPerDay,
+                    autoApply: offer.autoApply,
                     isActive: val,
                     description: offer.description,
+                    createdBy: offer.createdBy,
+                    createdOn: offer.createdOn,
+                    updatedBy: offer.updatedBy,
+                    updatedOn: offer.updatedOn,
+                    isDeleted: offer.isDeleted,
                   );
                   context.read<OfferCubit>().saveOffer(updated);
                 },
@@ -286,6 +304,7 @@ class _HappyHourCard extends StatelessWidget {
               Switch(
                 value: happyHour.isActive,
                 onChanged: (val) {
+                  // HappyHour has no copyWith; preserve all fields when toggling.
                   final updated = HappyHour(
                     hotelId: happyHour.hotelId,
                     id: happyHour.id,
@@ -293,9 +312,18 @@ class _HappyHourCard extends StatelessWidget {
                     applicableDays: happyHour.applicableDays,
                     startTime: happyHour.startTime,
                     endTime: happyHour.endTime,
+                    applicableCategoryIds: happyHour.applicableCategoryIds,
+                    applicableItemIds: happyHour.applicableItemIds,
                     discountType: happyHour.discountType,
                     discountValue: happyHour.discountValue,
+                    autoApply: happyHour.autoApply,
                     isActive: val,
+                    priority: happyHour.priority,
+                    createdBy: happyHour.createdBy,
+                    createdOn: happyHour.createdOn,
+                    updatedBy: happyHour.updatedBy,
+                    updatedOn: happyHour.updatedOn,
+                    isDeleted: happyHour.isDeleted,
                   );
                   context.read<OfferCubit>().saveHappyHour(updated);
                 },
@@ -418,7 +446,9 @@ class _OfferFormDialogState extends State<_OfferFormDialog> {
             if (_formKey.currentState?.saveAndValidate() ?? false) {
               final val = _formKey.currentState!.value;
               final newOffer = Offer(
-                hotelId: widget.offer?.hotelId ?? '',
+                hotelId: (widget.offer?.hotelId.isNotEmpty ?? false)
+                    ? widget.offer!.hotelId
+                    : context.hotelId,
                 id:
                     widget.offer?.id ??
                     'off_${DateTime.now().millisecondsSinceEpoch}',
@@ -573,7 +603,9 @@ class _HappyHourFormDialogState extends State<_HappyHourFormDialog> {
             if (_formKey.currentState?.saveAndValidate() ?? false) {
               final val = _formKey.currentState!.value;
               final newHH = HappyHour(
-                hotelId: widget.happyHour?.hotelId ?? '',
+                hotelId: (widget.happyHour?.hotelId.isNotEmpty ?? false)
+                    ? widget.happyHour!.hotelId
+                    : context.hotelId,
                 id:
                     widget.happyHour?.id ??
                     'hh_${DateTime.now().millisecondsSinceEpoch}',

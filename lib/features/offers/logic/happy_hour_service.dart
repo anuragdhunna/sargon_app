@@ -17,9 +17,14 @@ class HappyHourService {
       // Day check
       if (!hh.applicableDays.contains(currentDay)) return false;
 
-      // Time check (Handle midnight cross if needed, but simple range for now)
-      if (currentTimeStr.compareTo(hh.startTime) < 0 ||
-          currentTimeStr.compareTo(hh.endTime) > 0) {
+      // Time check (supports overnight windows where startTime > endTime)
+      final bool isOvernight = hh.startTime.compareTo(hh.endTime) > 0;
+      final bool inTimeRange = isOvernight
+          ? (currentTimeStr.compareTo(hh.startTime) >= 0 ||
+                currentTimeStr.compareTo(hh.endTime) <= 0)
+          : (currentTimeStr.compareTo(hh.startTime) >= 0 &&
+                currentTimeStr.compareTo(hh.endTime) <= 0);
+      if (!inTimeRange) {
         return false;
       }
 

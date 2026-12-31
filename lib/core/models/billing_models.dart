@@ -371,7 +371,9 @@ class Bill extends BaseEntity {
 
   double get grandTotal => taxSummary.grandTotal;
 
-  double get paidAmount => payments.fold(0.0, (sum, p) => sum + p.amount);
+  double get paidAmount => payments
+      .where((p) => p.method != PaymentMethod.billToRoom)
+      .fold(0.0, (sum, p) => sum + p.amount);
 
   double get remainingBalance => grandTotal - paidAmount;
 }
@@ -480,7 +482,7 @@ class RoomFolio extends BaseEntity {
 
   factory RoomFolio.fromJson(Map<String, dynamic> json) => RoomFolio(
     id: json['id'],
-    hotelId: json['hotelId'] as String? ?? 'default',
+    hotelId: json['hotelId'] as String? ?? '',
     roomId: json['roomId'],
     bookingId: json['bookingId'],
     billIds: List<String>.from(json['billIds'] ?? []),

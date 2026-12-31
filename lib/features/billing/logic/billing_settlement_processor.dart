@@ -64,6 +64,9 @@ class BillingSettlementProcessor {
 
     RoomFolio folio;
     if (existingFolio != null) {
+      if (existingFolio.billIds.contains(bill.id)) {
+        return;
+      }
       final updatedBillIds = [...existingFolio.billIds, bill.id];
       folio = existingFolio.copyWith(
         billIds: updatedBillIds,
@@ -103,7 +106,8 @@ class BillingSettlementProcessor {
         .where(
           (b) =>
               folio.billIds.contains(b.id) &&
-              b.paymentStatus != PaymentStatus.paid,
+              b.paymentStatus != PaymentStatus.paid &&
+              b.remainingBalance > 0,
         )
         .toList();
 
@@ -129,6 +133,14 @@ class BillingSettlementProcessor {
           hotelId,
           orderId,
           PaymentStatus.paid,
+        );
+      }
+
+      if (updatedBill.customerId != null) {
+        await awardLoyaltyPoints(
+          databaseService: databaseService,
+          hotelId: hotelId,
+          bill: updatedBill,
         );
       }
     }

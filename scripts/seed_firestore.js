@@ -87,16 +87,20 @@ function buildDataset() {
   const tables = [
     ['seed_t1', 'Indoor Window 1', 'T1', 4, ['seed_t2'], 'occupied', false],
     ['seed_t2', 'Indoor Window 2', 'T2', 4, ['seed_t1', 'seed_t3'], 'occupied', false],
-    ['seed_t3', 'Indoor Center 3', 'T3', 6, ['seed_t2'], 'available', false],
+    ['seed_t3', 'Indoor Center 3', 'T3', 6, ['seed_t2', 'seed_t6'], 'available', false],
     ['seed_t4', 'Indoor Booth 4', 'T4', 4, [], 'billed', false],
     ['seed_t5', 'Indoor Couple 5', 'T5', 2, [], 'cleaning', false],
+    ['seed_t6', 'Indoor Family 6', 'T6', 8, ['seed_t3'], 'available', false],
     ['seed_o1', 'Outdoor Patio 1', 'O1', 4, ['seed_o2'], 'available', false],
     ['seed_o2', 'Outdoor Patio 2', 'O2', 4, ['seed_o1'], 'reserved', false],
-    ['seed_o3', 'Garden Deck 3', 'O3', 6, [], 'occupied', false],
+    ['seed_o3', 'Garden Deck 3', 'O3', 6, ['seed_o4'], 'occupied', false],
+    ['seed_o4', 'Garden Cabana 4', 'O4', 6, ['seed_o3'], 'available', false],
     ['seed_b1', 'Bar Counter 1', 'B1', 2, [], 'available', true],
-    ['seed_b2', 'Bar High-Top 2', 'B2', 4, [], 'available', true],
+    ['seed_b2', 'Bar High-Top 2', 'B2', 4, [], 'occupied', true],
+    ['seed_b3', 'Bar Lounge 3', 'B3', 4, [], 'reserved', true],
     ['seed_p1', 'Private Dining A', 'P1', 10, ['seed_p2'], 'reserved', false],
-    ['seed_p2', 'Private Dining B', 'P2', 12, ['seed_p1'], 'available', false],
+    ['seed_p2', 'Private Dining B', 'P2', 12, ['seed_p1', 'seed_p3'], 'available', false],
+    ['seed_p3', 'Private Heritage Suite C', 'P3', 16, ['seed_p2'], 'cleaning', false],
   ].map(([id, name, tableCode, maxCapacity, joinableTableIds, status, isBarTable]) => ({
     ...base(id), name, tableCode, minCapacity: 1, maxCapacity, joinableTableIds, status, isBarTable, isActive: true,
   }));
@@ -139,6 +143,18 @@ function buildDataset() {
     ['seed_m22', 'Old Fashioned', 'Bourbon stirred with bitters and orange peel', 540, 'alcohol', 'veg', 5],
     ['seed_m23', 'Sula Shiraz Red Wine', '150ml glass of Indian reserve red wine', 480, 'alcohol', 'veg', 2],
     ['seed_m24', "Hendrick's Gin & Tonic", 'Cucumber-infused gin with botanical tonic', 620, 'alcohol', 'veg', 4],
+    ['seed_m25', 'Hara Bhara Kebab', 'Spinach, peas, and potato patties stuffed with cheese', 290, 'starter', 'veg', 14],
+    ['seed_m26', 'Tandoori Prawns', 'Jumbo tiger prawns marinated in ajwain and Kashmiri chilli', 680, 'starter', 'nonVeg', 20],
+    ['seed_m27', 'Dahi Ke Kebab', 'Melt-in-mouth hung curd medallions with cardamom', 320, 'starter', 'veg', 15],
+    ['seed_m28', 'Palak Paneer', 'Fresh spinach puree simmered with malai paneer cubes', 370, 'mainCourse', 'veg', 18],
+    ['seed_m29', 'Malai Kofta', 'Cottage cheese dumplings in rich cashew saffron gravy', 410, 'mainCourse', 'veg', 22],
+    ['seed_m30', 'Goan Fish Curry', 'Coastal coconut and kokum tangy fish curry', 560, 'mainCourse', 'nonVeg', 24],
+    ['seed_m31', 'Gajar Ka Halwa', 'Slow-cooked red carrot pudding with khoya and nuts', 210, 'dessert', 'veg', 8],
+    ['seed_m32', 'Shahi Tukda', 'Crisp saffron bread layered with rabri and pistachios', 240, 'dessert', 'veg', 6],
+    ['seed_m33', 'Sweet Mango Lassi', 'Thick churned yogurt blended with Alphonso mango', 150, 'drink', 'veg', 4],
+    ['seed_m34', 'Aam Panna Cooler', 'Raw mango cooler with roasted cumin and black salt', 130, 'drink', 'veg', 4],
+    ['seed_m35', 'Amrut Single Malt', '60ml neat or on the rocks Indian single malt', 850, 'alcohol', 'veg', 2],
+    ['seed_m36', 'Spicy Guava Margarita', 'Tequila shaken with pink guava and chilli salt rim', 560, 'alcohol', 'veg', 5],
   ].map(([id, name, description, price, category, dietaryType, preparationTimeMinutes]) => ({
     ...base(id), name, description, price, category, imageUrl: '', isAvailable: true, dietaryType, preparationTimeMinutes,
   }));
@@ -332,13 +348,21 @@ function buildDataset() {
   const hallFeatures = [
     { ...base('seed_hf_dj'), name: 'DJ & Sound System', description: 'Concert-grade PA, mixer, and lighting', defaultPrice: 18000, isActive: true },
     { ...base('seed_hf_decor'), name: 'Floral Stage Decor', description: 'Custom theme backdrop and table centerpieces', defaultPrice: 25000, isActive: true },
-    { ...base('seed_hf_av'), name: 'Projector & Conference AV', description: '4K laser projector, mics, and livestream rig', defaultPrice: 12000, isActive: true },
+    { ...base('seed_hf_lighting'), name: 'LED Mood Lighting', description: 'DMX uplighting, fairy canopy, and truss wash', defaultPrice: 14000, isActive: true },
+    { ...base('seed_hf_av'), name: 'HD Projector & Mics', description: '4K laser projector, lapel & cordless mics, screen', defaultPrice: 12000, isActive: true },
+    { ...base('seed_hf_band'), name: 'Live Band Setup', description: 'Stage risers, monitors, and acoustic mixing', defaultPrice: 35000, isActive: true },
+    { ...base('seed_hf_photo'), name: 'Photography & Videography', description: 'Candid photo team, drone & 4K highlight reel', defaultPrice: 28000, isActive: true },
+    { ...base('seed_hf_jain'), name: 'Jain / Veg Live Counter', description: 'Dedicated pure-veg & Jain chaat/tawa live station', defaultPrice: 22000, isActive: true },
+    { ...base('seed_hf_valet'), name: 'Valet Parking & Security', description: 'Uniformed valet team, barricading, and bouncers', defaultPrice: 10000, isActive: true },
   ];
 
   const halls = [
-    { ...base('seed_hall_grand'), name: 'Grand Ballroom', capacity: 250, description: 'Pillarless banquet hall with stage', featureIds: ['seed_hf_dj', 'seed_hf_decor'], isActive: true },
-    { ...base('seed_hall_jade'), name: 'Jade Terrace', capacity: 100, description: 'Open-air rooftop venue overlooking skyline', featureIds: ['seed_hf_dj'], isActive: true },
-    { ...base('seed_hall_board'), name: 'Emerald Boardroom', capacity: 40, description: 'Executive conference & offsite suite', featureIds: ['seed_hf_av'], isActive: true },
+    { ...base('seed_hall_grand'), name: 'Grand Ballroom', capacity: 500, category: 'Banquet Hall', description: 'Pillarless luxury banquet hall with bridal suite & grand stage', includedEquipment: ['DJ & Sound System', 'Floral Stage Decor', 'LED Mood Lighting', 'Stage Risers', 'Valet Parking & Security', 'AC & Power Backup'], featureIds: ['seed_hf_dj', 'seed_hf_decor', 'seed_hf_lighting', 'seed_hf_band', 'seed_hf_photo', 'seed_hf_jain', 'seed_hf_valet'], isActive: true },
+    { ...base('seed_hall_jade'), name: 'Jade Banquet Hall', capacity: 250, category: 'Party Hall', description: 'Elegant chandelier banquet ideal for sangeet & receptions', includedEquipment: ['DJ & Sound System', 'Party Decor', 'LED Mood Lighting', 'Jain / Veg Live Counter'], featureIds: ['seed_hf_dj', 'seed_hf_decor', 'seed_hf_lighting', 'seed_hf_jain'], isActive: true },
+    { ...base('seed_hall_emerald'), name: 'Emerald Conference Room', capacity: 120, category: 'Conference Hall', description: 'Acoustic corporate hall with dual screens & break-out foyer', includedEquipment: ['HD Projector & Mics', 'Dual Projection Screens', 'AC & Power Backup', 'High-Speed WiFi'], featureIds: ['seed_hf_av', 'seed_hf_lighting', 'seed_hf_valet'], isActive: true },
+    { ...base('seed_hall_rooftop'), name: 'Rooftop Terrace Lawn', capacity: 300, category: 'Rooftop / Lawn', description: 'Open-air manicured lawn overlooking the Connaught Place skyline', includedEquipment: ['LED Mood Lighting', 'Live Band Setup', 'Photography & Videography', 'Valet Parking & Security'], featureIds: ['seed_hf_dj', 'seed_hf_lighting', 'seed_hf_band', 'seed_hf_photo', 'seed_hf_valet'], isActive: true },
+    { ...base('seed_hall_ruby'), name: 'Ruby Kitty Lounge', capacity: 60, category: 'Kitty Lounge', description: 'Intimate velvet lounge for kitty parties, showers & birthdays', includedEquipment: ['DJ & Sound System', 'Floral Stage Decor', 'Jain / Veg Live Counter'], featureIds: ['seed_hf_dj', 'seed_hf_decor', 'seed_hf_jain'], isActive: true },
+    { ...base('seed_hall_board'), name: 'Executive Boardroom', capacity: 24, category: 'Executive Boardroom', description: 'Mahogany boardroom with video conferencing & pantry service', includedEquipment: ['HD Projector & Mics', 'Video Conferencing System', 'AC & Power Backup'], featureIds: ['seed_hf_av'], isActive: true },
   ];
 
   const eventTaxes = [
@@ -346,9 +370,11 @@ function buildDataset() {
   ];
 
   const events = [
-    { ...base('seed_evt_1'), name: 'Sharma Wedding Reception', guestName: 'Rahul Sharma', guestPhone: '+919900112233', date: daysAhead(12), startTime: '18:00', endTime: '23:30', hallIds: ['seed_hall_grand'], menuItemIds: ['seed_m01', 'seed_m06', 'seed_m07', 'seed_m13'], expectedPax: 180, status: 'confirmed', pricing: { category: 'perPax', basePrice: 0, perPaxRate: 1450, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 100000, featureSelections: [{ featureId: 'seed_hf_dj', isSelected: true, arrangement: 'management' }] },
-    { ...base('seed_evt_2'), name: 'FinTech Q4 Leadership Summit', guestName: 'Meera Krishnan', guestPhone: '+919900112244', date: daysAhead(5), startTime: '09:30', endTime: '17:00', hallIds: ['seed_hall_board'], menuItemIds: ['seed_m03', 'seed_m18', 'seed_m20'], expectedPax: 35, status: 'draft', pricing: { category: 'package', basePrice: 85000, perPaxRate: 0, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 20000, featureSelections: [] },
-    { ...base('seed_evt_3'), name: 'Kapoor Anniversary Soiree', guestName: 'Sanjay Kapoor', guestPhone: '+919900112255', date: daysAgo(6), startTime: '19:00', endTime: '23:00', hallIds: ['seed_hall_jade'], menuItemIds: ['seed_m02', 'seed_m09', 'seed_m15', 'seed_m23'], expectedPax: 70, status: 'closed', pricing: { category: 'perPax', basePrice: 0, perPaxRate: 1600, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 112000, featureSelections: [] },
+    { ...base('seed_evt_1'), name: 'Sharma Wedding & Sangeet', guestName: 'Rahul Sharma', guestPhone: '+919900112233', date: daysAhead(12), startTime: '18:00', endTime: '23:30', hallIds: ['seed_hall_grand'], menuItemIds: ['seed_m01', 'seed_m06', 'seed_m07', 'seed_m13', 'seed_m25'], expectedPax: 380, status: 'confirmed', pricing: { category: 'perPax', basePrice: 0, perPaxRate: 1650, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 250000, eventType: 'Wedding / Sangeet', foodSource: 'inHouse', foodNotes: 'Separate pure Jain counter; 4 live chaat stations', seatingLayout: 'Round Tables + Dance Floor', customAddOns: ['Bride & Groom Entry Cold Pyro', 'Dhol Players (2)'], featureSelections: [{ featureId: 'seed_hf_dj', isSelected: true, arrangement: 'management' }, { featureId: 'seed_hf_decor', isSelected: true, arrangement: 'management' }, { featureId: 'seed_hf_jain', isSelected: true, arrangement: 'management' }] },
+    { ...base('seed_evt_2'), name: 'FinTech Q4 Corporate Conference', guestName: 'Meera Krishnan', guestPhone: '+919900112244', date: daysAhead(5), startTime: '09:30', endTime: '17:30', hallIds: ['seed_hall_emerald'], menuItemIds: ['seed_m03', 'seed_m18', 'seed_m20', 'seed_m28'], expectedPax: 95, status: 'confirmed', pricing: { category: 'package', basePrice: 145000, perPaxRate: 0, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 50000, eventType: 'Corporate Conference', foodSource: 'mixed', foodNotes: 'In-house tea/lunch buffet; boxed evening snacks from client bakery', seatingLayout: 'Theatre Style', customAddOns: ['Registration Desk & Lanyards', 'High-Speed WiFi Voucher'], featureSelections: [{ featureId: 'seed_hf_av', isSelected: true, arrangement: 'management' }, { featureId: 'seed_hf_valet', isSelected: true, arrangement: 'management' }] },
+    { ...base('seed_evt_3'), name: 'South Delhi Ladies Kitty Party', guestName: 'Poonam Bhatia', guestPhone: '+919900112255', date: daysAhead(2), startTime: '13:00', endTime: '17:00', hallIds: ['seed_hall_ruby'], menuItemIds: ['seed_m25', 'seed_m27', 'seed_m14', 'seed_m33', 'seed_m34'], expectedPax: 42, status: 'live', pricing: { category: 'perPax', basePrice: 0, perPaxRate: 950, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 20000, eventType: 'Ladies Kitty Party', foodSource: 'inHouse', foodNotes: '100% vegetarian high-tea menu with no onion-garlic option', seatingLayout: 'Cluster / Lounge Seating', customAddOns: ['Tambola & Anchor Host', 'Floral Photo Booth'], featureSelections: [{ featureId: 'seed_hf_decor', isSelected: true, arrangement: 'management' }] },
+    { ...base('seed_evt_4'), name: "Aarav's 50th Birthday Celebration", guestName: 'Rajiv Malhotra', guestPhone: '+919900112266', date: daysAhead(18), startTime: '19:30', endTime: '23:30', hallIds: ['seed_hall_rooftop'], menuItemIds: [], expectedPax: 140, status: 'draft', pricing: { category: 'package', basePrice: 120000, perPaxRate: 0, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 30000, eventType: 'Birthday Celebration', foodSource: 'outside', foodNotes: 'Client bringing certified outside caterer; hotel provides crockery & service staff', seatingLayout: 'Cocktail High-Tops + Buffet Line', customAddOns: ['Custom Cake Table Setup', 'Acoustic Saxophonist'], featureSelections: [{ featureId: 'seed_hf_dj', isSelected: true, arrangement: 'customer' }, { featureId: 'seed_hf_lighting', isSelected: true, arrangement: 'management' }] },
+    { ...base('seed_evt_5'), name: 'Kapoor-Mehta Engagement Ceremony', guestName: 'Sanjay Kapoor', guestPhone: '+919900112277', date: daysAgo(6), startTime: '19:00', endTime: '23:00', hallIds: ['seed_hall_jade'], menuItemIds: [], expectedPax: 210, status: 'closed', pricing: { category: 'package', basePrice: 210000, perPaxRate: 0, addOns: [], taxRuleId: 'seed_etax_18' }, advancePayment: 210000, eventType: 'Engagement Ceremony', foodSource: 'none', foodNotes: 'Venue-only booking; no catering required', seatingLayout: 'U-Shape Stage View', customAddOns: ['Ring Ceremony Pedestal', 'Red Carpet Entrance'], featureSelections: [{ featureId: 'seed_hf_photo', isSelected: true, arrangement: 'management' }, { featureId: 'seed_hf_decor', isSelected: true, arrangement: 'management' }] },
   ];
 
   const eventPos = [
@@ -360,13 +386,18 @@ function buildDataset() {
   ];
 
   const eventIncidents = [
-    { ...base('seed_einc_1'), eventId: 'seed_evt_3', title: 'Broken crystal wine glasses (6)', description: 'Accidental damage during toast', timestamp: daysAgo(6), reportedBy: 'seed_user_waiter_1', financialImpact: 3600, isResolved: true },
+    { ...base('seed_einc_1'), eventId: 'seed_evt_5', title: 'Broken crystal wine glasses (6)', description: 'Accidental damage during toast', timestamp: daysAgo(6), reportedBy: 'seed_user_waiter_1', financialImpact: 3600, isResolved: true },
   ];
 
   const auditLogs = [
-    { id: 'seed_audit_1', actionType: 'create', performedBy: 'system', performedByRole: 'owner', hotelId, timestamp: daysAgo(2), description: 'Tenant hotel and showcase seed data initialized', isSeed: true },
-    { id: 'seed_audit_2', actionType: 'createPO', performedBy: 'seed_user_manager', performedByRole: 'manager', hotelId, timestamp: hoursAgo(6), description: 'Created PO-2026-001 pending owner approval', isSeed: true },
-    { id: 'seed_audit_3', actionType: 'checkIn', performedBy: 'seed_user_frontDesk', performedByRole: 'frontDesk', hotelId, timestamp: hoursAgo(3), description: 'Checked in Kavita Deshmukh to Room 201', isSeed: true },
+    { id: 'seed_audit_1', actionType: 'create', performedBy: 'seed_user_waiter_1', performedByRole: 'waiter', userName: 'Karan Mehta', entity: 'order', hotelId, timestamp: minsAgo(28), description: 'Fired rush order KOT for Table T2 (Sneha Reddy)', isSeed: true },
+    { id: 'seed_audit_2', actionType: 'createPO', performedBy: 'seed_user_manager', performedByRole: 'manager', userName: 'Ananya Verma', entity: 'inventory', hotelId, timestamp: hoursAgo(6), description: 'Created PO-2026-001 (Paneer & Fresh Cream) pending owner approval', isSeed: true },
+    { id: 'seed_audit_3', actionType: 'statusChange', performedBy: 'seed_user_maintenance', performedByRole: 'maintenance', userName: 'Ramesh Yadav', entity: 'room', hotelId, timestamp: hoursAgo(5), description: 'Marked Room 203 as Maintenance due to AC compressor trip', isSeed: true },
+    { id: 'seed_audit_4', actionType: 'checkIn', performedBy: 'seed_user_frontDesk', performedByRole: 'frontDesk', userName: 'Riya Kapoor', entity: 'booking', hotelId, timestamp: hoursAgo(3), description: 'Checked in Kavita Deshmukh to Deluxe Room 201', isSeed: true },
+    { id: 'seed_audit_5', actionType: 'complete', performedBy: 'seed_user_manager', performedByRole: 'manager', userName: 'Ananya Verma', entity: 'checklists', hotelId, timestamp: hoursAgo(8), description: 'Completed Restaurant Opening Checklist for morning shift', isSeed: true },
+    { id: 'seed_audit_6', actionType: 'roleChange', performedBy: 'seed_user_owner', performedByRole: 'owner', targetUserId: 'seed_user_waiter_2', userName: 'Vikram Singhania', entity: 'user', hotelId, timestamp: daysAgo(1), description: 'Updated shift assignment for Deepak Nair to Garden Deck', isSeed: true },
+    { id: 'seed_audit_7', actionType: 'approve', performedBy: 'seed_user_owner', performedByRole: 'owner', userName: 'Vikram Singhania', entity: 'events', hotelId, timestamp: hoursAgo(10), description: 'Confirmed Sharma Wedding & Sangeet (380 pax, Grand Ballroom)', isSeed: true },
+    { id: 'seed_audit_8', actionType: 'update', performedBy: 'seed_user_manager', performedByRole: 'manager', userName: 'Ananya Verma', entity: 'hall', hotelId, timestamp: daysAgo(2), description: 'Updated capacity & lighting package for Rooftop Terrace Lawn', isSeed: true },
   ];
 
   return {

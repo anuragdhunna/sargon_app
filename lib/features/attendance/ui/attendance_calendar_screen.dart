@@ -16,7 +16,6 @@ class AttendanceCalendarScreen extends StatefulWidget {
 }
 
 class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
-  final AttendanceRepository _repository = AttendanceRepository();
   late DateTime _selectedMonth;
   Map<DateTime, AttendanceStatus>? _monthlyData;
   bool _isLoading = true;
@@ -47,14 +46,20 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
         _isLoading = true;
       });
 
-      final data = await _repository.getMonthlyAttendance(
+      final repository = AttendanceRepository(hotelId: authState.hotelId);
+      final data = await repository.getMonthlyAttendance(
         authState.userId,
         _selectedMonth.year,
         _selectedMonth.month,
       );
 
+      if (!mounted) return;
       setState(() {
         _monthlyData = data;
+        _isLoading = false;
+      });
+    } else {
+      setState(() {
         _isLoading = false;
       });
     }

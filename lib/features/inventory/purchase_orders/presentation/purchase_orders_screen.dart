@@ -100,6 +100,23 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
           Expanded(
             child: BlocBuilder<PurchaseOrderCubit, PurchaseOrderState>(
               builder: (context, state) {
+                if (state is PurchaseOrderError) {
+                  return EmptyState(
+                    icon: Icons.error_outline,
+                    title: 'Failed to Load Purchase Orders',
+                    message: state.message,
+                    actionLabel: 'Retry',
+                    onAction: () {
+                      final authState = context.read<AuthCubit>().state;
+                      if (authState is AuthVerified) {
+                        context.read<PurchaseOrderCubit>().loadPurchaseOrders(
+                          authState.hotelId,
+                        );
+                      }
+                    },
+                  );
+                }
+
                 if (state is! PurchaseOrderLoaded) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -257,7 +274,12 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 ),
                 const SizedBox(height: AppDesign.space2),
                 LinearProgressIndicator(
-                  value: po.itemsFullyReceived / po.totalItemsOrdered,
+                  value: po.totalItemsOrdered > 0
+                      ? (po.itemsFullyReceived / po.totalItemsOrdered).clamp(
+                          0.0,
+                          1.0,
+                        )
+                      : 0.0,
                   backgroundColor: AppDesign.neutral200,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     po.isFullyReceived ? AppDesign.success : AppDesign.warning,

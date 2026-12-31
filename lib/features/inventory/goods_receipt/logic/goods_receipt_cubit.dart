@@ -57,8 +57,8 @@ class GoodsReceiptCubit extends Cubit<GoodsReceiptState> {
         poNumber = po?.poNumber;
       }
 
-      final grnNumber = 'GRN-${DateTime.now().year}-${_receipts.length + 1}'
-          .padLeft(13, '0');
+      final grnNumber =
+          'GRN-${DateTime.now().year}-${(_receipts.length + 1).toString().padLeft(4, '0')}';
 
       final grn = GoodsReceiptNote(
         hotelId: hotelId,
@@ -82,10 +82,14 @@ class GoodsReceiptCubit extends Cubit<GoodsReceiptState> {
 
       await _repository.saveGoodsReceipt(grn);
       _receipts.insert(0, grn);
-      emit(GoodsReceiptLoaded(List.from(_receipts)));
 
-      // Update inventory stock
-      for (var item in lineItems) {
+      final passedItems = lineItems
+          .where((item) => item.qualityCheckPassed)
+          .toList();
+      final errors = <String>[];
+
+      // Update inventory stock only for items that passed QC
+      for (final item in passedItems) {
         await inventoryCubit.receiveStock(
           hotelId: hotelId,
           inventoryItemId: item.inventoryItemId,
@@ -95,16 +99,24 @@ class GoodsReceiptCubit extends Cubit<GoodsReceiptState> {
           userName: userName,
           userRole: userRole,
         );
+        final invState = inventoryCubit.state;
+        if (invState is InventoryError) {
+          errors.add('Stock update (${item.itemName}): ${invState.message}');
+        }
       }
 
-      // Update PO line item received quantity
+      // Update PO line item received quantity only for items that passed QC
       if (purchaseOrderId != null) {
-        for (var item in lineItems) {
+        for (final item in passedItems) {
           await purchaseOrderCubit.receivePOLineItem(
             purchaseOrderId,
             item.inventoryItemId,
             item.quantityReceived,
           );
+          final poState = purchaseOrderCubit.state;
+          if (poState is PurchaseOrderError) {
+            errors.add('PO update (${item.itemName}): ${poState.message}');
+          }
         }
       }
 
@@ -115,8 +127,19 @@ class GoodsReceiptCubit extends Cubit<GoodsReceiptState> {
         action: AuditAction.receive,
         targetUserId: grn.id,
         description:
-            'Received goods ${grn.grnNumber} ${poNumber != null ? '(against $poNumber)' : ''} from ${vendorName ?? 'Unknown Vendor'} with ${lineItems.length} items',
+            'Received goods ${grn.grnNumber} ${poNumber != null ? '(against $poNumber)' : ''} from ${vendorName ?? 'Unknown Vendor'} with ${lineItems.length} items (${passedItems.length} passed QC)',
       );
+
+      if (errors.isNotEmpty) {
+        emit(
+          GoodsReceiptError(
+            'GRN ${grn.grnNumber} saved, but some follow-up updates failed: ${errors.join('; ')}',
+          ),
+        );
+        return;
+      }
+
+      emit(GoodsReceiptLoaded(List.from(_receipts)));
     } catch (e) {
       emit(
         GoodsReceiptError('Failed to create goods receipt: ${e.toString()}'),

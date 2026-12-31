@@ -33,6 +33,18 @@ class _TaxSettingsContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = context.read<SettingsRepository>();
+    final authState = context.watch<AuthCubit>().state;
+    if (authState is! AuthVerified) {
+      return Scaffold(
+        backgroundColor: AppDesign.neutral50,
+        appBar: AppBar(title: const Text('Tax & Service Charges')),
+        body: const Center(
+          child: Text('Authentication required to view tax settings.'),
+        ),
+      );
+    }
+
+    final isReadOnlyManager = authState.role == UserRole.manager;
 
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
@@ -42,6 +54,37 @@ class _TaxSettingsContent extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (isReadOnlyManager) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.amber.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 18,
+                      color: Colors.amber.shade900,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Read-only view: Only Owners or Super Admins can modify tax rules and service charges.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.amber.shade900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             _buildHeader(
               context,
               'Tax Rules (GST)',
@@ -49,8 +92,9 @@ class _TaxSettingsContent extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             StreamBuilder<List<TaxRule>>(
-              stream: repo.streamTaxRules(
-                (context.read<AuthCubit>().state as AuthVerified).hotelId,
+              stream: DatabaseBilling(context.read<DatabaseService>()).streamTaxRules(
+                authState.hotelId,
+                includeInactive: true,
               ),
               builder: (context, snapshot) {
                 if (snapshot.hasError) return Text('Error: ${snapshot.error}');
@@ -80,9 +124,7 @@ class _TaxSettingsContent extends StatelessWidget {
             }),
             const SizedBox(height: 16),
             StreamBuilder<List<ServiceChargeRule>>(
-              stream: repo.streamServiceChargeRules(
-                (context.read<AuthCubit>().state as AuthVerified).hotelId,
-              ),
+              stream: repo.streamServiceChargeRules(authState.hotelId),
               builder: (context, snapshot) {
                 if (snapshot.hasError) return Text('Error: ${snapshot.error}');
                 if (!snapshot.hasData) {
@@ -238,7 +280,8 @@ class _ServiceChargeCard extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      final auth = context.read<AuthCubit>().state as AuthVerified;
+      final auth = context.read<AuthCubit>().state;
+      if (auth is! AuthVerified) return;
       await context.read<SettingsRepository>().deleteServiceChargeRule(
         auth.hotelId,
         rule.id,

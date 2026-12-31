@@ -4,6 +4,8 @@ import 'package:hotel_manager/component/badges/status_badge.dart';
 import 'package:hotel_manager/component/cards/app_card.dart';
 import 'package:hotel_manager/component/cards/stat_card.dart';
 import 'package:hotel_manager/features/attendance/data/attendance_repository.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/staff_mgmt/data/user_model.dart';
 import 'package:hotel_manager/features/staff_mgmt/logic/user_cubit.dart';
 import 'package:hotel_manager/theme/app_design.dart';
@@ -20,7 +22,6 @@ class LiveAttendanceDashboard extends StatefulWidget {
 }
 
 class _LiveAttendanceDashboardState extends State<LiveAttendanceDashboard> {
-  final AttendanceRepository _repository = AttendanceRepository();
   Map<String, AttendanceStatus>? _attendanceData;
   bool _isLoading = true;
 
@@ -31,8 +32,16 @@ class _LiveAttendanceDashboardState extends State<LiveAttendanceDashboard> {
   }
 
   Future<void> _loadAttendance() async {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is! AuthVerified) {
+      setState(() => _isLoading = false);
+      return;
+    }
+
     setState(() => _isLoading = true);
-    final data = await _repository.getAllUsersAttendanceToday();
+    final repository = AttendanceRepository(hotelId: authState.hotelId);
+    final data = await repository.getAllUsersAttendanceToday();
+    if (!mounted) return;
     setState(() {
       _attendanceData = data;
       _isLoading = false;

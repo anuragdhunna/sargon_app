@@ -18,17 +18,28 @@ class EventBillingScreen extends StatefulWidget {
 }
 
 class _EventBillingScreenState extends State<EventBillingScreen> {
-  TaxRule? _selectedTaxRule;
+  String? _selectedTaxRuleId;
   double _serviceChargePercent = 0.0;
   double _advancePaid = 0.0;
+  late final TextEditingController _advanceController;
 
   @override
   void initState() {
     super.initState();
     _advancePaid = widget.event.advancePayment;
+    _advanceController = TextEditingController(
+      text: _advancePaid > 0 ? _advancePaid.toStringAsFixed(0) : '',
+    );
+    _selectedTaxRuleId = widget.event.pricing.taxRuleId;
     final cubit = context.read<EventCubit>();
     cubit.streamEventTaxRules();
     cubit.streamEventPOs(widget.event.id);
+  }
+
+  @override
+  void dispose() {
+    _advanceController.dispose();
+    super.dispose();
   }
 
   @override
@@ -41,14 +52,12 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
             ? state.eventTaxRules
             : _defaultTaxRules;
 
-        if (_selectedTaxRule == null && taxRules.isNotEmpty) {
-          _selectedTaxRule = taxRules.first;
-        }
+        final selectedTaxRule = _resolveTaxRule(taxRules);
 
         final serviceCharge = subtotal * (_serviceChargePercent / 100);
         final taxableAmount = subtotal + serviceCharge;
         final taxAmount =
-            taxableAmount * ((_selectedTaxRule?.getEffectiveTax() ?? 0) / 100);
+            taxableAmount * ((selectedTaxRule?.getEffectiveTax() ?? 0) / 100);
         final grandTotal = taxableAmount + taxAmount;
         final balanceDue = grandTotal - _advancePaid;
 
@@ -64,9 +73,10 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
                   serviceCharge,
                   taxAmount,
                   grandTotal,
+                  selectedTaxRule,
                 ),
                 const SizedBox(height: 24),
-                _buildBillingSettingsCard(taxRules),
+                _buildBillingSettingsCard(taxRules, selectedTaxRule),
                 const SizedBox(height: 24),
                 _buildPaymentCard(balanceDue),
                 const SizedBox(height: 32),
@@ -81,6 +91,16 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
         );
       },
     );
+  }
+
+  TaxRule? _resolveTaxRule(List<TaxRule> taxRules) {
+    if (taxRules.isEmpty) return null;
+    if (_selectedTaxRuleId != null) {
+      for (final rule in taxRules) {
+        if (rule.id == _selectedTaxRuleId) return rule;
+      }
+    }
+    return taxRules.first;
   }
 
   List<TaxRule> get _defaultTaxRules => [
@@ -105,6 +125,7 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
     double serviceCharge,
     double taxAmount,
     double grandTotal,
+    TaxRule? selectedTaxRule,
   ) {
     return AppCard(
       child: Column(
@@ -121,7 +142,7 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
             serviceCharge,
           ),
           _buildBillRow(
-            'Taxes (${_selectedTaxRule?.name ?? "None"})',
+            'Taxes (${selectedTaxRule?.name ?? "None"})',
             taxAmount,
           ),
           const Divider(height: 24, thickness: 2),
@@ -165,7 +186,10 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
     );
   }
 
-  Widget _buildBillingSettingsCard(List<TaxRule> taxRules) {
+  Widget _buildBillingSettingsCard(
+    List<TaxRule> taxRules,
+    TaxRule? selectedTaxRule,
+  ) {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,13 +199,14 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
             style: AppDesign.titleMedium.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          DropdownButtonFormField<TaxRule>(
-            initialValue: _selectedTaxRule,
+          DropdownButtonFormField<String>(
+            key: ValueKey(selectedTaxRule?.id),
+            initialValue: selectedTaxRule?.id,
             decoration: const InputDecoration(labelText: 'Tax Rule'),
             items: taxRules
-                .map((r) => DropdownMenuItem(value: r, child: Text(r.name)))
+                .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name)))
                 .toList(),
-            onChanged: (val) => setState(() => _selectedTaxRule = val),
+            onChanged: (val) => setState(() => _selectedTaxRuleId = val),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -210,6 +235,7 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
           ),
           const SizedBox(height: 16),
           TextField(
+            controller: _advanceController,
             decoration: const InputDecoration(
               labelText: 'Advance/Paid Amount',
               prefixText: '₹ ',
@@ -243,13 +269,10 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
   }
 
   double _calculateSubtotal(PrivateEvent event, List<EventPO> pos) {
-    double total = event.pricing.basePrice;
-    for (var addon in event.pricing.addOns) {
-      total += addon.price;
-    }
+    double total = event.pricing.computeSubtotal(event.expectedPax);
 
     // Include PO costs passed to customer
-    for (var po in pos) {
+    for (final po in pos) {
       if (po.isPassedToCustomer) {
         total += po.cost;
       }
@@ -258,28 +281,27 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
     return total;
   }
 
-  void _finalizeBilling(BuildContext context, double totalAmount) async {
+  Future<void> _finalizeBilling(
+    BuildContext context,
+    double totalAmount,
+  ) async {
+    final cubit = context.read<EventCubit>();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
     // 1. Update advance payment if changed
     if (_advancePaid != widget.event.advancePayment) {
-      await context.read<EventCubit>().saveEventAdvancePayment(
-        widget.event.id,
-        _advancePaid,
-      );
+      await cubit.saveEventAdvancePayment(widget.event.id, _advancePaid);
     }
 
     // 2. Update status to billed
-    if (!context.mounted) return;
-    await context.read<EventCubit>().updateStatus(
-      widget.event.id,
-      EventStatus.billed,
-    );
+    await cubit.updateStatus(widget.event.id, EventStatus.billed);
 
     // 3. Navigate back
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bill generated and event finalized.')),
-      );
-      Navigator.pop(context);
-    }
+    if (!mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Bill generated and event finalized.')),
+    );
+    navigator.pop();
   }
 }
