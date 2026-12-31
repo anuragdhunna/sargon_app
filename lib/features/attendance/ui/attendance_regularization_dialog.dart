@@ -59,8 +59,9 @@ class _AttendanceRegularizationDialogState
 
                   // Filter users based on role
                   final eligibleUsers = userState.users.where((user) {
-                    if (currentUserRole == UserRole.owner) {
-                      return true; // Owner sees all
+                    if (currentUserRole == UserRole.owner ||
+                        currentUserRole == UserRole.superAdmin) {
+                      return true; // Owner/SuperAdmin sees all
                     }
                     if (currentUserRole == UserRole.manager) {
                       // Manager sees all except Owner and other Managers (and themselves)
@@ -175,6 +176,13 @@ class _AttendanceRegularizationDialogState
   }
 
   void _submit() {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is! AuthVerified ||
+        (authState.role != UserRole.owner &&
+            authState.role != UserRole.superAdmin &&
+            authState.role != UserRole.manager)) {
+      return;
+    }
     if (_formKey.currentState?.saveAndValidate() ?? false) {
       final data = _formKey.currentState!.value;
 

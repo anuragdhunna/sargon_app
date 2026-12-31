@@ -26,6 +26,17 @@ class _NotificationScreenState extends State<NotificationScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _loadNotifications();
+  }
+
+  void _loadNotifications({bool refresh = false}) {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthVerified) {
+      context.read<NotificationCubit>().fetchNotifications(
+        authState.hotelId,
+        refresh: refresh,
+      );
+    }
   }
 
   @override
@@ -43,6 +54,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
@@ -52,10 +65,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
             icon: const Icon(Icons.done_all),
             tooltip: 'Mark all as read',
             onPressed: () {
-              final authState = context.read<AuthCubit>().state;
-              if (authState is AuthVerified) {
+              final currentAuth = context.read<AuthCubit>().state;
+              if (currentAuth is AuthVerified) {
                 context.read<NotificationCubit>().markAllAsRead(
-                  authState.hotelId,
+                  currentAuth.hotelId,
                 );
               }
             },
@@ -64,13 +77,49 @@ class _NotificationScreenState extends State<NotificationScreen> {
       ),
       body: BlocBuilder<NotificationCubit, NotificationState>(
         builder: (context, state) {
+          if (authState is! AuthVerified) {
+            return const EmptyState(
+              icon: Icons.notifications_none,
+              title: "You're all caught up!",
+              message: 'Sign in to view your notifications.',
+            );
+          }
+
           if (state is NotificationInitial ||
               (state is NotificationLoading && state.notifications.isEmpty)) {
             return const Center(child: CircularProgressIndicator());
           }
 
           if (state is NotificationError && state.notifications.isEmpty) {
-            return Center(child: Text(state.message));
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppDesign.space6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: AppDesign.error,
+                    ),
+                    const SizedBox(height: AppDesign.space3),
+                    Text(
+                      state.message,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppDesign.neutral700,
+                      ),
+                    ),
+                    const SizedBox(height: AppDesign.space4),
+                    ElevatedButton.icon(
+                      onPressed: () => _loadNotifications(refresh: true),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
 
           final notifications = state.notifications;
@@ -78,17 +127,17 @@ class _NotificationScreenState extends State<NotificationScreen> {
           if (notifications.isEmpty) {
             return const EmptyState(
               icon: Icons.notifications_none,
-              title: 'No Notifications',
+              title: "You're all caught up!",
               message: 'When you get notifications, they will appear here.',
             );
           }
 
           return RefreshIndicator(
             onRefresh: () async {
-              final authState = context.read<AuthCubit>().state;
-              if (authState is AuthVerified) {
+              final currentAuth = context.read<AuthCubit>().state;
+              if (currentAuth is AuthVerified) {
                 await context.read<NotificationCubit>().fetchNotifications(
-                  authState.hotelId,
+                  currentAuth.hotelId,
                   refresh: true,
                 );
               }

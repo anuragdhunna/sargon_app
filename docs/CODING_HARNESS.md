@@ -65,20 +65,42 @@ For single-feature iteration, target one file/dir first (`python3 scripts/harnes
 
 ---
 
-## 5. Skill Auto-Routing Table
+## 5. Auto-Skill Mandate (Main + Sub-Agents)
+
+Agents MUST automatically apply the matching skill **without waiting for the user to name it**:
 
 | Task Type | Skill(s) to Invoke |
 | :--- | :--- |
-| Architecture / dependency / cross-module lookup | `graphify` |
+| Architecture / dependency / cross-module gaps | `graphify` |
 | Simplest edit, PR review, removing bloat | `ponytail`, `ponytail-review`, `ponytail-audit` |
-| Bug, runtime crash, failing test | `systematic-debugging` |
+| Bug, runtime crash, failing test (root-cause first) | `systematic-debugging` |
 | New Cubit, Repository, Model, or business logic | `test-driven-development` |
+| Firestore security rules (`firestore.rules`) | `firestore-rules-author` |
 | Multi-step feature or refactor | `writing-plans`, `executing-plans` |
 | Independent parallel tasks | `dispatching-parallel-agents`, `subagent-driven-development` |
-| Claiming work is done | `verification-before-completion` (`./scripts/verify.sh`) |
+| Claiming work is done | `verification-before-completion` (`python3 scripts/harness/preflight.py`) |
 | Reading PDF/DOCX/XLSX/CSV/HTML docs | `markitdown` |
 | Architecture / flow diagrams | `archify` |
 | Writing or refining prompts | `prompt-master` |
+
+---
+
+## 5b. Session Lessons Learned (Permanent Guardrails)
+
+Every time a real bug class is fixed, add a fast check in `scripts/harness/audit_gaps.py` (or `scenario_check.py`) and log it here:
+
+| Bug Class Caught | Guardrail / Invariant | Automated Check |
+| :--- | :--- | :--- |
+| **Menu recipes mandatory** | Enforce `recipe.isNotEmpty` on save in `menu_form_screen.dart` and warn in `StockManagerService` when skipping deduction. | `audit_gaps.py` (`menu_form_screen.dart` guard check) |
+| **`billToRoom` double-counting** | Do not count room-folio-transferred bills as cash/card revenue twice in daily/sales summaries. | Revenue/billing unit tests |
+| **Happy Hour × qty** | Always multiply Happy Hour per-unit discount by item `quantity` (never flat per-line). | Billing calculator tests |
+| **Safari `theme-color` & Punjabi TTS fallback** | Keep `theme-color` + `viewport-fit=cover` in `web/index.html`, wrap UI in `SafeArea`, and handle async `speechSynthesis` with Punjabi → Hindi fallback. | `scenario_check.py` / manual Safari smoke |
+| **`enabledFeatures` lockout** | Never gate core navigation or admin recovery screens behind unset/false `enabledFeatures` flags. | Role/feature-flag audit |
+| **`owner` tenant mismatch** | Scope `owner` reads/writes strictly to `user.hotelId`; never default missing `hotelId` to `'persona_hotel'` or `'default'`. | `audit_gaps.py` (`hardcoded tenant`) + `firestore.rules` |
+| **`Attendance` privacy** | Employees may only read/write their own attendance records; admins/managers scope to `hotelId`. | `firestore.rules` + auth tests |
+| **`ScreenGuideButton` overlap & icon fallback** | Offset floating guide button dynamically above FABs/bottom cart bars (`SafeArea`); use `CustomPaint` speaker fallback when icon font fails. | Visual mobile check (`main_layout.dart`) |
+| **`Created by null`** | Never interpolate nullable display names directly (e.g. `'Created by $x'`); fallback to `'Unknown'` / `'System'` and guard null. | `audit_gaps.py` (`'Created by $` check) |
+| **`/mock/images/` & `Image.file(` on Web** | Never commit hardcoded `/mock/images/` paths or call `Image.file(` in cross-platform/web code. | `audit_gaps.py` (`Image.file(`, `/mock/images/`) |
 
 ---
 

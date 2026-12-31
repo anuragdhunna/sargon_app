@@ -355,28 +355,164 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     }
   }
 
-  void _removeItem(BuildContext context, Order order, String itemId) async {
-    final confirmed = await showDialog<bool>(
+  static const List<String> _removalReasonSuggestions = [
+    'Customer changed mind',
+    'Ordered by mistake',
+    'Wait too long',
+    'Item out of stock',
+    'Wrong quantity',
+    'Other / Custom',
+  ];
+
+  Future<void> _removeItem(
+    BuildContext context,
+    Order order,
+    String itemId,
+  ) async {
+    final targetItem = order.items.cast<OrderItem?>().firstWhere(
+      (i) => i?.id == itemId,
+      orElse: () => null,
+    );
+    if (targetItem == null || targetItem.kdsStatus == KdsStatus.cancelled) {
+      return;
+    }
+
+    final activeCount = order.items
+        .where((i) => i.kdsStatus != KdsStatus.cancelled)
+        .length;
+    final isLastActiveItem = activeCount <= 1;
+
+    final reason = await _showRemoveItemReasonDialog(
+      context,
+      itemName: '${targetItem.quantity}x ${targetItem.name}',
+      isLastActiveItem: isLastActiveItem,
+    );
+    if (reason == null || reason.trim().isEmpty || !context.mounted) return;
+
+    final authState = context.read<AuthCubit>().state;
+    final performedBy = authState is AuthVerified ? authState.userId : 'staff';
+
+    await context.read<OrderCubit>().removeItemFromOrder(
+      order.id,
+      itemId,
+      reason: reason.trim(),
+      performedBy: performedBy,
+    );
+    if (context.mounted) {
+      CustomSnackbar.showSuccess(context, 'Item cancelled & logged');
+    }
+  }
+
+  Future<String?> _showRemoveItemReasonDialog(
+    BuildContext context, {
+    required String itemName,
+    required bool isLastActiveItem,
+  }) async {
+    String? selectedReason;
+    final customController = TextEditingController();
+
+    final result = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove Item?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('No'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Yes, Remove'),
-          ),
-        ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final isCustom = selectedReason == 'Other / Custom';
+          final effectiveReason = isCustom
+              ? customController.text.trim()
+              : (selectedReason ?? '').trim();
+          final canConfirm = effectiveReason.isNotEmpty;
+
+          return AlertDialog(
+            title: Text('Cancel $itemName?'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Select a reason for audit tracking:',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _removalReasonSuggestions.map((option) {
+                      return ChoiceChip(
+                        label: Text(option),
+                        selected: selectedReason == option,
+                        onSelected: (selected) {
+                          setDialogState(() {
+                            selectedReason = selected ? option : null;
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  if (isCustom) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: customController,
+                      autofocus: true,
+                      maxLength: 120,
+                      decoration: const InputDecoration(
+                        labelText: 'Custom reason',
+                        hintText: 'Enter why this item is cancelled',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                  ],
+                  if (isLastActiveItem) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.orange.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: Colors.orange,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Order will be marked Cancelled (kept in history for audit)',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Keep Item'),
+              ),
+              TextButton(
+                onPressed: canConfirm
+                    ? () => Navigator.pop(dialogContext, effectiveReason)
+                    : null,
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                child: const Text('Confirm Cancel'),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (confirmed == true && context.mounted) {
-      await context.read<OrderCubit>().removeItemFromOrder(order.id, itemId);
-      if (context.mounted) CustomSnackbar.showSuccess(context, 'Item removed');
-    }
+    customController.dispose();
+    return result;
   }
 
   void _showApplyOfferDialog(BuildContext context, Order order) {

@@ -134,20 +134,23 @@ class PODetailScreen extends StatelessWidget {
                 ),
             ],
           ),
-          body: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header Card
-                _buildHeaderCard(context, po),
-                const SizedBox(height: 16),
-                // Line Items
-                _buildLineItemsSection(context, po),
-                const SizedBox(height: 16),
-                // Summary Card
-                _buildSummaryCard(context, po),
-                const SizedBox(height: 100),
-              ],
+          body: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header Card
+                  _buildHeaderCard(context, po),
+                  const SizedBox(height: 16),
+                  // Line Items
+                  _buildLineItemsSection(context, po),
+                  const SizedBox(height: 16),
+                  // Summary Card
+                  _buildSummaryCard(context, po),
+                  const SizedBox(height: 100),
+                ],
+              ),
             ),
           ),
           bottomSheet:

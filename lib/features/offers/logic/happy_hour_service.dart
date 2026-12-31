@@ -50,12 +50,13 @@ class HappyHourService {
   static OrderItem applyHappyHour(OrderItem item, HappyHour? hh) {
     if (hh == null) return item;
 
-    double discountAmount = 0.0;
+    double perUnitDiscount = 0.0;
     if (hh.discountType == DiscountType.percent) {
-      discountAmount = item.price * (hh.discountValue / 100);
+      perUnitDiscount = item.price * (hh.discountValue / 100);
     } else {
-      discountAmount = hh.discountValue;
+      perUnitDiscount = hh.discountValue;
     }
+    final double discountAmount = perUnitDiscount * item.quantity;
 
     return item.copyWith(
       discountAmount: discountAmount,

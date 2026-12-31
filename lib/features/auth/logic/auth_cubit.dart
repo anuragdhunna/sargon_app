@@ -20,11 +20,13 @@ import 'auth_state.dart';
 class AuthCubit extends Cubit<AuthState> {
   static const bool _enableDemoLogin =
       kDebugMode || bool.fromEnvironment('ENABLE_DEMO_LOGIN', defaultValue: false);
+  static const Duration _authTimeout = Duration(seconds: 15);
 
   final AuthService? _authService;
   final SessionService _sessionService;
   StreamSubscription? _authStateSubscription;
   bool _migrationsRun = false; // Track if migrations have been executed
+  bool _isExplicitAuthInProgress = false;
 
   AuthCubit({AuthService? authService, required SessionService sessionService})
     : _authService = authService,
@@ -59,43 +61,65 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Handle Firebase auth state changes
   Future<void> _onAuthStateChanged(dynamic firebaseUser) async {
-    if (firebaseUser == null) {
-      await _sessionService.clearSession();
-      emit(AuthInitial());
-    } else {
+    if (_isExplicitAuthInProgress) return;
+    try {
+      if (firebaseUser == null) {
+        await _sessionService.clearSession();
+        _safeEmit(AuthInitial());
+        return;
+      }
       // User is signed in, try to get profile
-      final user = await _authService?.getCurrentUserProfile();
-      if (user != null) {
-        // Enforce hotel mapping for Owners
-        if (user.role == UserRole.owner && user.hotelIds.isEmpty) {
-          await _authService?.signOut();
-          await _sessionService.clearSession();
-          emit(
+      final rawUser = await _authService?.getCurrentUserProfile().timeout(
+        _authTimeout,
+      );
+      if (rawUser == null) {
+        if (state is AuthLoading) {
+          _safeEmit(
             const AuthError(
-              'Account not active. No hotel mapped to your owner profile.',
+              'User profile not found. Please try signing in again.',
             ),
           );
-          return;
         }
+        return;
+      }
 
-        await _sessionService.setSession(user);
-        emit(
-          AuthVerified(
-            role: user.role,
-            userId: user.id,
-            userName: user.name,
-            hotelId: user.hotelId,
-            user: user,
+      final user = _normalizeDemoPersonaUser(rawUser);
+      _persistDemoUserIfRepaired(rawUser, user);
+
+      // Enforce hotel mapping for Owners
+      if (user.role == UserRole.owner && user.hotelIds.isEmpty) {
+        await _authService?.signOut();
+        await _sessionService.clearSession();
+        _safeEmit(
+          const AuthError(
+            'Account not active. No hotel mapped to your owner profile.',
           ),
         );
+        return;
+      }
 
-        // Run migrations and bootstrap defaults after authentication if user is Owner/Manager
-        if (!_migrationsRun &&
-            (user.role == UserRole.owner || user.role == UserRole.manager)) {
-          _migrationsRun = true;
-          _runMigrationsInBackground();
-          _bootstrapDatabaseData(user);
-        }
+      await _sessionService.setSession(user);
+      _safeEmit(
+        AuthVerified(
+          role: user.role,
+          userId: user.id,
+          userName: user.name,
+          hotelId: user.hotelId,
+          user: user,
+        ),
+      );
+
+      // Run migrations and bootstrap defaults after authentication if user is Owner/Manager
+      if (!_migrationsRun &&
+          (user.role == UserRole.owner || user.role == UserRole.manager)) {
+        _migrationsRun = true;
+        _runMigrationsInBackground();
+        _bootstrapDatabaseData(user);
+      }
+    } catch (e) {
+      debugPrint('❌ Auth state change error: $e');
+      if (state is AuthLoading) {
+        _safeEmit(AuthError('Failed to load user session: $e'));
       }
     }
   }
@@ -139,48 +163,70 @@ class AuthCubit extends Cubit<AuthState> {
     required UserRole role,
     required String hotelId,
   }) async {
-    emit(AuthLoading());
+    _safeEmit(AuthLoading());
+    _isExplicitAuthInProgress = true;
 
-    if (_authService == null) {
-      if (!_enableDemoLogin) {
-        emit(const AuthError('Authentication service is unavailable.'));
+    try {
+      if (_authService == null) {
+        if (!_enableDemoLogin) {
+          _safeEmit(const AuthError('Authentication service is unavailable.'));
+          return;
+        }
+        // Fallback to mock registration for development
+        await Future.delayed(const Duration(seconds: 1));
+        final mockUser = User(
+          id: 'mock_${email.hashCode}',
+          hotelId: hotelId,
+          hotelIds: [hotelId],
+          email: email,
+          name: name,
+          phoneNumber: phoneNumber,
+          role: role,
+        );
+        await _sessionService.setSession(mockUser);
+        _safeEmit(
+          AuthVerified(
+            role: role,
+            userId: mockUser.id,
+            userName: name,
+            hotelId: hotelId,
+            user: mockUser,
+          ),
+        );
         return;
       }
-      // Fallback to mock registration for development
-      await Future.delayed(const Duration(seconds: 1));
-      emit(
-        AuthVerified(
-          role: role,
-          userId: 'mock_${email.hashCode}',
-          userName: name,
-          hotelId: hotelId,
-        ),
-      );
-      return;
-    }
 
-    final result = await _authService.registerWithEmailPassword(
-      email: email,
-      password: password,
-      name: name,
-      phoneNumber: phoneNumber,
-      role: role,
-      hotelId: hotelId,
-    );
+      final result = await _authService
+          .registerWithEmailPassword(
+            email: email,
+            password: password,
+            name: name,
+            phoneNumber: phoneNumber,
+            role: role,
+            hotelId: hotelId,
+          )
+          .timeout(_authTimeout);
 
-    if (result.success && result.user != null) {
-      await _sessionService.setSession(result.user!);
-      emit(
-        AuthVerified(
-          role: result.user!.role,
-          userId: result.user!.id,
-          userName: result.user!.name,
-          hotelId: result.user!.hotelId,
-          user: result.user!,
-        ),
-      );
-    } else {
-      emit(AuthError(result.errorMessage ?? 'Registration failed'));
+      if (result.success && result.user != null) {
+        final user = _normalizeDemoPersonaUser(result.user!);
+        await _sessionService.setSession(user);
+        _safeEmit(
+          AuthVerified(
+            role: user.role,
+            userId: user.id,
+            userName: user.name,
+            hotelId: user.hotelId,
+            user: user,
+          ),
+        );
+      } else {
+        _safeEmit(AuthError(result.errorMessage ?? 'Registration failed'));
+      }
+    } catch (e) {
+      debugPrint('❌ Registration error: $e');
+      _safeEmit(AuthError('Registration failed: $e'));
+    } finally {
+      _isExplicitAuthInProgress = false;
     }
   }
 
@@ -189,60 +235,87 @@ class AuthCubit extends Cubit<AuthState> {
     required String email,
     required String password,
   }) async {
-    emit(AuthLoading());
+    _safeEmit(AuthLoading());
+    _isExplicitAuthInProgress = true;
 
-    if (_authService == null) {
-      if (!_enableDemoLogin) {
-        emit(const AuthError('Authentication service is unavailable.'));
-        return;
-      }
-      // Fallback to mock sign in for development
-      await Future.delayed(const Duration(seconds: 1));
-      final role = _getRoleFromMockEmail(email);
-      final mockUserId = 'mock_${email.hashCode}';
-      emit(
-        AuthVerified(
+    try {
+      if (_authService == null) {
+        if (!_enableDemoLogin) {
+          _safeEmit(const AuthError('Authentication service is unavailable.'));
+          return;
+        }
+        // Fallback to mock sign in for development
+        await Future.delayed(const Duration(seconds: 1));
+        final role = _getRoleFromMockEmail(email);
+        final mockUserId = 'mock_${email.hashCode}';
+        final mockUser = User(
+          id: mockUserId,
+          hotelId: AppConstants.kDefaultHotelId,
+          hotelIds: const [AppConstants.kDefaultHotelId],
+          email: email,
+          name: _getUserNameForRole(role),
+          phoneNumber: '',
           role: role,
-          userId: mockUserId,
-          userName: _getUserNameForRole(role),
-          hotelId: 'test_hotel_$mockUserId',
-        ),
-      );
-      return;
-    }
-
-    final result = await _authService.signInWithEmailPassword(
-      email: email,
-      password: password,
-    );
-
-    if (result.success && result.user != null) {
-      final user = result.user!;
-
-      // Enforce hotel mapping for Owners
-      if (user.role == UserRole.owner && user.hotelIds.isEmpty) {
-        await _authService.signOut();
-        await _sessionService.clearSession();
-        emit(
-          const AuthError(
-            'Account not active. No hotel mapped to your owner profile.',
+        );
+        await _sessionService.setSession(mockUser);
+        _safeEmit(
+          AuthVerified(
+            role: role,
+            userId: mockUserId,
+            userName: mockUser.name,
+            hotelId: mockUser.hotelId,
+            user: mockUser,
           ),
         );
         return;
       }
 
-      await _sessionService.setSession(user);
-      emit(
-        AuthVerified(
-          role: result.user!.role,
-          userId: result.user!.id,
-          userName: result.user!.name,
-          hotelId: result.user!.hotelId,
-          user: result.user!,
-        ),
-      );
-    } else {
-      emit(AuthError(result.errorMessage ?? 'Sign in failed'));
+      final result = await _authService
+          .signInWithEmailPassword(email: email, password: password)
+          .timeout(_authTimeout);
+
+      if (result.success && result.user != null) {
+        final rawUser = result.user!;
+        final user = _normalizeDemoPersonaUser(rawUser);
+        _persistDemoUserIfRepaired(rawUser, user);
+
+        // Enforce hotel mapping for Owners
+        if (user.role == UserRole.owner && user.hotelIds.isEmpty) {
+          await _authService.signOut();
+          await _sessionService.clearSession();
+          _safeEmit(
+            const AuthError(
+              'Account not active. No hotel mapped to your owner profile.',
+            ),
+          );
+          return;
+        }
+
+        await _sessionService.setSession(user);
+        _safeEmit(
+          AuthVerified(
+            role: user.role,
+            userId: user.id,
+            userName: user.name,
+            hotelId: user.hotelId,
+            user: user,
+          ),
+        );
+
+        if (!_migrationsRun &&
+            (user.role == UserRole.owner || user.role == UserRole.manager)) {
+          _migrationsRun = true;
+          _runMigrationsInBackground();
+          _bootstrapDatabaseData(user);
+        }
+      } else {
+        _safeEmit(AuthError(result.errorMessage ?? 'Sign in failed'));
+      }
+    } catch (e) {
+      debugPrint('❌ Sign in error: $e');
+      _safeEmit(AuthError('Sign in failed: $e'));
+    } finally {
+      _isExplicitAuthInProgress = false;
     }
   }
 
@@ -310,57 +383,89 @@ class AuthCubit extends Cubit<AuthState> {
   // =========================================================================
 
   /// Quick login as a specific persona (development only)
-  void loginAsPersona(UserRole role) async {
+  Future<void> loginAsPersona(UserRole role) async {
     if (!_enableDemoLogin) {
-      emit(const AuthError('Demo persona login is disabled in release builds.'));
+      _safeEmit(
+        const AuthError('Demo persona login is disabled in release builds.'),
+      );
       return;
     }
-    emit(AuthLoading());
+    _safeEmit(AuthLoading());
+    _isExplicitAuthInProgress = true;
 
     // Map role to seeded account for real Firebase Auth session
-    final email = '${role.name}@sargon.com';
+    final email = '${role.name.toLowerCase()}@sargon.com';
     const password = '111111';
 
     try {
       if (_authService != null) {
         // 1. Try Sign In
-        final loginResult = await _authService.signInWithEmailPassword(
-          email: email,
-          password: password,
-        );
+        final loginResult = await _authService
+            .signInWithEmailPassword(email: email, password: password)
+            .timeout(_authTimeout);
 
-        if (loginResult.success) {
-          _bootstrapDatabaseData(loginResult.user!);
-          return; // AuthVerified will be emitted by _onAuthStateChanged
+        if (loginResult.success && loginResult.user != null) {
+          final rawUser = loginResult.user!;
+          final user = _normalizeDemoPersonaUser(rawUser);
+          _persistDemoUserIfRepaired(rawUser, user);
+          await _sessionService.setSession(user);
+          _safeEmit(
+            AuthVerified(
+              role: user.role,
+              userId: user.id,
+              userName: user.name,
+              hotelId: user.hotelId,
+              user: user,
+            ),
+          );
+          if (!_migrationsRun &&
+              (user.role == UserRole.owner || user.role == UserRole.manager)) {
+            _migrationsRun = true;
+            _runMigrationsInBackground();
+            _bootstrapDatabaseData(user);
+          }
+          return;
         }
 
         // 2. If User not found, try to Register (Self-healing for dev)
-        // Normalize check for "invalid-credential" and "user-not-found"
+        final errorLower = loginResult.errorMessage?.toLowerCase() ?? '';
         final isNotFound =
-            loginResult.errorMessage?.toLowerCase().contains('not found') ==
-                true ||
-            loginResult.errorMessage?.toLowerCase().contains('invalid') ==
-                true ||
-            loginResult.errorMessage?.toLowerCase().contains('credential') ==
-                true ||
-            loginResult.errorMessage?.toLowerCase().contains('password') ==
-                true;
+            errorLower.contains('not found') ||
+            errorLower.contains('invalid') ||
+            errorLower.contains('credential') ||
+            errorLower.contains('password');
 
         if (isNotFound) {
-          debugPrint(
-            'ℹ️ Persona not found/invalid, attempting registration: $email',
-          );
-          final regResult = await _authService.registerWithEmailPassword(
-            email: email,
-            password: password,
-            name: _getUserNameForRole(role),
-            phoneNumber: '9876543210',
-            role: role,
-            hotelId: AppConstants.kDefaultHotelId,
-          );
+          final regResult = await _authService
+              .registerWithEmailPassword(
+                email: email,
+                password: password,
+                name: _getUserNameForRole(role),
+                phoneNumber: '9876543210',
+                role: role,
+                hotelId: AppConstants.kDefaultHotelId,
+              )
+              .timeout(_authTimeout);
 
-          if (regResult.success) {
-            _bootstrapDatabaseData(regResult.user!);
+          if (regResult.success && regResult.user != null) {
+            final user = _normalizeDemoPersonaUser(regResult.user!);
+            await _sessionService.setSession(user);
+            _safeEmit(
+              AuthVerified(
+                role: user.role,
+                userId: user.id,
+                userName: user.name,
+                hotelId: user.hotelId,
+                user: user,
+              ),
+            );
+            if (!_migrationsRun &&
+                (user.role == UserRole.owner ||
+                    user.role == UserRole.manager)) {
+              _migrationsRun = true;
+              _runMigrationsInBackground();
+              _bootstrapDatabaseData(user);
+            }
             return;
           } else {
             debugPrint(
@@ -370,18 +475,20 @@ class AuthCubit extends Cubit<AuthState> {
         }
       }
 
-      // Fallback only as last resort (Warning: this will likely cause permission errors)
-      debugPrint('⚠️ Warning: Proceeding with Mock Auth. DB access may fail.');
-      final personaUserId = 'persona_${role.name}';
+      // Fallback only as last resort in demo/debug mode
+      debugPrint('⚠️ Proceeding with Mock Auth for $email.');
+      final personaUserId = 'persona_${role.name.toLowerCase()}';
       final personaUser = User(
         id: personaUserId,
+        email: email,
         name: _getUserNameForRole(role),
         phoneNumber: '',
         role: role,
-        hotelId: 'test_hotel_$personaUserId',
+        hotelId: AppConstants.kDefaultHotelId,
+        hotelIds: const [AppConstants.kDefaultHotelId],
       );
       await _sessionService.setSession(personaUser);
-      emit(
+      _safeEmit(
         AuthVerified(
           role: role,
           userId: personaUserId,
@@ -392,7 +499,9 @@ class AuthCubit extends Cubit<AuthState> {
       );
     } catch (e) {
       debugPrint('❌ Persona login error: $e');
-      emit(AuthError('Failed to establish Firebase session: $e'));
+      _safeEmit(AuthError('Failed to establish Firebase session: $e'));
+    } finally {
+      _isExplicitAuthInProgress = false;
     }
   }
 
@@ -414,6 +523,51 @@ class AuthCubit extends Cubit<AuthState> {
   // =========================================================================
   // HELPER METHODS
   // =========================================================================
+
+  void _safeEmit(AuthState newState) {
+    if (!isClosed) emit(newState);
+  }
+
+  /// Ensures demo `@sargon.com` personas resolve to `persona_hotel` in debug/demo
+  /// mode if their stored `hotelId` or `hotelIds` are empty or point at a mock
+  /// `test_hotel_*` tenant. Preserves any real hotel IDs already mapped.
+  User _normalizeDemoPersonaUser(User user) {
+    if (!_enableDemoLogin) return user;
+    final email = (user.email ?? '').toLowerCase();
+    if (!email.endsWith('@sargon.com')) return user;
+
+    final hasInvalidHotelId =
+        user.hotelId.isEmpty || user.hotelId.startsWith('test_hotel_');
+    final needsHotelIds =
+        user.hotelIds.isEmpty ||
+        user.hotelIds.every((id) => id.isEmpty || id.startsWith('test_hotel_'));
+
+    if (!hasInvalidHotelId && !needsHotelIds) return user;
+
+    final updatedHotelIds = user.hotelIds
+        .where((id) => id.isNotEmpty && !id.startsWith('test_hotel_'))
+        .toList();
+    if (!updatedHotelIds.contains(AppConstants.kDefaultHotelId)) {
+      updatedHotelIds.insert(0, AppConstants.kDefaultHotelId);
+    }
+
+    return user.copyWith(
+      hotelId: hasInvalidHotelId ? AppConstants.kDefaultHotelId : user.hotelId,
+      hotelIds: updatedHotelIds,
+    );
+  }
+
+  void _persistDemoUserIfRepaired(User original, User normalized) {
+    if (!_enableDemoLogin || _authService == null) return;
+    if (original.hotelId == normalized.hotelId &&
+        listEquals(original.hotelIds, normalized.hotelIds)) {
+      return;
+    }
+    _authService.updateUserProfile(normalized).catchError((Object e) {
+      debugPrint('❌ Failed to persist demo hotelId repair: $e');
+      return false;
+    });
+  }
 
   bool _isMockNumber(String phone) {
     return [

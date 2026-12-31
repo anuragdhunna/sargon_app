@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/core/auth/discount_guard.dart';
 import 'package:hotel_manager/core/models/models.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/offers/logic/offer_cubit.dart';
 import 'package:hotel_manager/features/offers/logic/offer_state.dart';
 import 'package:hotel_manager/theme/app_design.dart';
@@ -17,6 +20,9 @@ class ApplyOfferDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.read<AuthCubit>().state;
+    final role = authState is AuthVerified ? authState.role : null;
+
     return AlertDialog(
       title: const Text('Available Offers'),
       content: SizedBox(
@@ -38,22 +44,68 @@ class ApplyOfferDialog extends StatelessWidget {
                 itemCount: activeOffers.length,
                 itemBuilder: (context, index) {
                   final offer = activeOffers[index];
+                  final isPercent = offer.discountType == DiscountType.percent;
+                  final needsApproval =
+                      isPercent &&
+                      role != null &&
+                      !DiscountGuard.canApplyPercent(role, offer.discountValue);
+                  final approverLabel = needsApproval
+                      ? DiscountGuard.requiredApproverLabel(offer.discountValue)
+                      : null;
+
                   return ListTile(
+                    enabled: !needsApproval,
                     title: Text(offer.name),
-                    subtitle: Text(offer.description ?? ''),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (offer.description != null &&
+                            offer.description!.isNotEmpty)
+                          Text(offer.description!),
+                        if (needsApproval) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: Colors.amber.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            child: Text(
+                              'Needs $approverLabel approval',
+                              style: TextStyle(
+                                color: Colors.amber.shade900,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                     trailing: Text(
-                      offer.discountType == DiscountType.percent
+                      isPercent
                           ? '${offer.discountValue}% OFF'
                           : '₹${offer.discountValue} OFF',
                       style: TextStyle(
-                        color: AppDesign.primaryStart,
+                        color: needsApproval
+                            ? AppDesign.neutral400
+                            : AppDesign.primaryStart,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    onTap: () {
-                      onApply(offer);
-                      Navigator.pop(context);
-                    },
+                    onTap: needsApproval
+                        ? null
+                        : () {
+                            onApply(offer);
+                            Navigator.pop(context);
+                          },
                   );
                 },
               );

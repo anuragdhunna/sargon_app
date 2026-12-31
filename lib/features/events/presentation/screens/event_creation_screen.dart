@@ -413,14 +413,36 @@ class _EventCreationScreenState extends State<EventCreationScreen> {
       customAddOns: _customAddOns,
     );
 
+    final equipmentConflicts = cubit.checkEquipmentConflicts(event);
     var forceSave = false;
-    if (!isDraft && _conflicts.isNotEmpty) {
+    if (!isDraft && (_conflicts.isNotEmpty || equipmentConflicts.isNotEmpty)) {
+      final hasHallConflicts = _conflicts.isNotEmpty;
+      final hasEquipmentConflicts = equipmentConflicts.isNotEmpty;
       final confirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Scheduling Conflict'),
-          content: Text(
-            'The following halls are already booked: ${_conflicts.map((c) => c.name).join(", ")}. Do you still want to proceed?',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (hasHallConflicts)
+                Text(
+                  'The following halls are already booked: ${_conflicts.map((c) => c.name).join(", ")}.',
+                ),
+              if (hasHallConflicts && hasEquipmentConflicts)
+                const SizedBox(height: 12),
+              if (hasEquipmentConflicts) ...[
+                const Text(
+                  'Equipment / add-on conflicts:',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                ...equipmentConflicts.map((w) => Text('• $w')),
+              ],
+              const SizedBox(height: 12),
+              const Text('Do you still want to proceed?'),
+            ],
           ),
           actions: [
             TextButton(

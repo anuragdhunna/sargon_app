@@ -1,7 +1,10 @@
 import '/core/models/models.dart';
 
 class DiscountCalculator {
-  /// Calculate the tax summary for a list of orders with applied discounts
+  /// Calculate the tax summary for a list of orders with applied discounts.
+  ///
+  /// [roomFolio] is kept for backward compatibility (hook for future
+  /// room-guest folio auto-discount rules).
   static BillTaxSummary calculateTaxSummary({
     required List<Order> orders,
     required TaxRule? taxRule,
@@ -9,14 +12,19 @@ class DiscountCalculator {
     List<Offer> manualDiscounts = const [],
     int loyaltyPointsRedeemed = 0,
     double pointValue = 0.1,
-    RoomFolio? roomFolio, // For room guest auto-discount
+    RoomFolio? roomFolio, // Hook: room-guest folio auto-discount
   }) {
+    // Hook: room-guest folio auto-discount (no-op until policy rules apply)
+    if (roomFolio != null) {
+      // Reserved for future folio-level auto-discount calculation.
+    }
     double subTotal = 0.0;
     double totalItemDiscount = 0.0;
 
     // 1. Process Item & Category Discounts
     for (var order in orders) {
       for (var item in order.items) {
+        if (item.kdsStatus == KdsStatus.cancelled) continue;
         double baseItemPrice =
             (item.price +
                 (item.options?.fold(0.0, (s, o) => s! + o.price) ?? 0.0)) *
@@ -42,6 +50,7 @@ class DiscountCalculator {
         // Handle item/category level manual discounts if not already in order
         for (var order in orders) {
           for (var item in order.items) {
+            if (item.kdsStatus == KdsStatus.cancelled) continue;
             // Only apply if item doesn't have a discount yet
             if (item.discountAmount == 0) {
               bool isApplicable = false;

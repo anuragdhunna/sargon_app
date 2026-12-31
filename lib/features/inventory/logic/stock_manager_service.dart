@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/core/services/database_service.dart';
 
@@ -21,8 +22,15 @@ class StockManagerService {
         hotelId,
         item.menuItemId,
       );
-      if (menuItem != null && menuItem.recipe != null) {
-        for (final ingredient in menuItem.recipe!) {
+      if (menuItem != null) {
+        final recipe = menuItem.recipe;
+        if (recipe == null || recipe.isEmpty) {
+          debugPrint(
+            '[StockManager] WARNING: MenuItem "${item.name}" has empty recipe — skipping stock deduction',
+          );
+          continue;
+        }
+        for (final ingredient in recipe) {
           await _databaseService.deductStock(
             hotelId,
             ingredient.inventoryItemId,

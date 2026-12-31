@@ -39,28 +39,23 @@ class MenuItemCard extends StatelessWidget {
                 // Fixed-height Image for consistent grid size
                 Stack(
                   children: [
-                    Container(
-                      height: 120,
-                      decoration: BoxDecoration(
-                        color: AppDesign.neutral100,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(16),
-                        ),
-                        image: DecorationImage(
-                          image: NetworkImage(item.imageUrl),
-                          fit: BoxFit.cover,
-                          onError: (_, __) {},
-                        ),
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(16),
                       ),
-                      child: item.imageUrl.contains('placeholder')
-                          ? Center(
-                              child: Icon(
-                                Icons.restaurant_menu,
-                                size: 36,
-                                color: AppDesign.neutral400,
+                      child: SizedBox(
+                        height: 120,
+                        width: double.infinity,
+                        child: item.imageUrl.trim().isEmpty ||
+                                item.imageUrl.contains('placeholder')
+                            ? _buildImageFallback()
+                            : Image.network(
+                                item.imageUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    _buildImageFallback(),
                               ),
-                            )
-                          : null,
+                      ),
                     ),
                     if (onEdit != null)
                       Positioned(
@@ -157,6 +152,34 @@ class MenuItemCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _buildImageFallback() {
+    return Container(
+      color: AppDesign.neutral100,
+      child: Center(
+        child: Icon(
+          _categoryIcon(item.category),
+          size: 36,
+          color: AppDesign.neutral400,
+        ),
+      ),
+    );
+  }
+
+  IconData _categoryIcon(MenuCategory category) {
+    switch (category) {
+      case MenuCategory.starter:
+        return Icons.tapas;
+      case MenuCategory.mainCourse:
+        return Icons.dinner_dining;
+      case MenuCategory.dessert:
+        return Icons.cake;
+      case MenuCategory.drink:
+        return Icons.local_cafe;
+      case MenuCategory.alcohol:
+        return Icons.local_bar;
+    }
   }
 
   Widget _buildAddButton() {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hotel_manager/core/localization/app_language_cubit.dart';
+import 'package:hotel_manager/core/localization/app_strings.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/theme/app_design.dart';
 import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
@@ -59,6 +61,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
     return BlocProvider(
       create: (context) {
         final authState = context.read<AuthCubit>().state;
@@ -76,7 +79,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
           return Scaffold(
             backgroundColor: AppDesign.neutral50,
             appBar: AppBar(
-              title: const Text('New Order'),
+              title: Text(AppStrings.t(lang, 'newOrder')),
               backgroundColor: Colors.white,
               elevation: 0,
               centerTitle: false,
@@ -99,14 +102,14 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
                   selectedCategory: state.selectedCategory,
                   onCategorySelected: cubit.updateCategory,
                 ),
-                Expanded(child: _buildMenuGrid(context, cubit, state)),
+                Expanded(child: _buildMenuGrid(context, cubit, state, lang)),
               ],
             ),
             floatingActionButton: state.cart.isNotEmpty
                 ? OrderTakingFAB(
                     totalItems: state.totalItems,
                     totalAmount: state.totalAmount,
-                    onPressed: () => _showCartSheet(context, cubit),
+                    onPressed: () => _showCartSheet(context, cubit, lang),
                   )
                 : null,
           );
@@ -166,6 +169,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     BuildContext context,
     OrderTakingCubit cubit,
     OrderTakingState state,
+    AppLanguage lang,
   ) {
     final items = state.filteredItems;
     if (items.isEmpty) {
@@ -176,7 +180,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
             Icon(Icons.search_off, size: 48, color: AppDesign.neutral400),
             const SizedBox(height: 16),
             Text(
-              'No items found',
+              AppStrings.t(lang, 'noItemsFound'),
               style: AppDesign.bodyLarge.copyWith(color: AppDesign.neutral500),
             ),
           ],
@@ -270,7 +274,11 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     );
   }
 
-  void _showCartSheet(BuildContext context, OrderTakingCubit cubit) {
+  void _showCartSheet(
+    BuildContext context,
+    OrderTakingCubit cubit,
+    AppLanguage lang,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -293,9 +301,9 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
                 selectedRoom: state.selectedRoom,
                 paxCount: state.paxCount,
                 selectedCustomer: state.selectedCustomer,
-                onEditItem: (index) => _editCartItem(context, cubit, index),
+                onEditItem: (index) => _editCartItem(context, cubit, index, lang),
                 onRemoveItem: cubit.removeFromCart,
-                onPlaceOrder: () => _handlePlaceOrder(context, cubit),
+                onPlaceOrder: () => _handlePlaceOrder(context, cubit, lang),
               );
             },
           ),
@@ -307,6 +315,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
   Future<void> _handlePlaceOrder(
     BuildContext context,
     OrderTakingCubit cubit,
+    AppLanguage lang,
   ) async {
     final state = cubit.state;
 
@@ -441,7 +450,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
         ),
         backgroundColor: Colors.green,
         action: SnackBarAction(
-          label: 'Tables',
+          label: AppStrings.t(lang, 'tablesShortcut'),
           textColor: Colors.white,
           onPressed: () => router.go(TableDashboardScreen.routeName),
         ),
@@ -451,7 +460,12 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     _orderNotesController.clear();
   }
 
-  void _editCartItem(BuildContext context, OrderTakingCubit cubit, int index) {
+  void _editCartItem(
+    BuildContext context,
+    OrderTakingCubit cubit,
+    int index,
+    AppLanguage lang,
+  ) {
     final item = cubit.state.cart[index];
     int quantity = item.quantity;
     final notesController = TextEditingController(text: item.notes);
@@ -508,7 +522,7 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(AppStrings.t(lang, 'cancel')),
             ),
             PremiumButton.primary(
               label: 'Update',

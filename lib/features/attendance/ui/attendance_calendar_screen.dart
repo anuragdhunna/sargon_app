@@ -95,7 +95,8 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
           ),
         ],
       ),
-      body: _isLoading
+      body: SafeArea(
+        child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -134,6 +135,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
                 ],
               ),
             ),
+      ),
     );
   }
 }

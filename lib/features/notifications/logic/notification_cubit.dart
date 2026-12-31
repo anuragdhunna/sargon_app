@@ -23,25 +23,36 @@ class NotificationCubit extends Cubit<NotificationState> {
   }
 
   void _startListening(String hotelId) {
+    if (hotelId.trim().isEmpty) {
+      if (!isClosed) {
+        emit(const NotificationLoaded(notifications: [], hasMore: false));
+      }
+      return;
+    }
+
     emit(NotificationLoading());
     _subscription?.cancel();
     _subscription = _notificationRepository
         .streamNotifications(hotelId, limit: _pageSize)
         .listen(
           (notifications) {
-            final unreadCount = notifications.where((n) => !n.isRead).length;
+            if (isClosed) return;
+            final sorted = List<NotificationModel>.from(notifications)
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+            final unreadCount = sorted.where((n) => !n.isRead).length;
             emit(
               NotificationLoaded(
-                notifications: notifications,
+                notifications: sorted,
                 unreadCount: unreadCount,
-                hasMore: notifications.length >= _pageSize,
+                hasMore: sorted.length >= _pageSize,
               ),
             );
           },
-          onError: (e) {
+          onError: (Object e) {
+            if (isClosed) return;
             emit(
               NotificationError(
-                'Failed to load notifications: ${e.toString()}',
+                'Failed to load notifications: $e',
               ),
             );
           },
@@ -49,7 +60,10 @@ class NotificationCubit extends Cubit<NotificationState> {
   }
 
   Future<void> loadMore() async {
-    if (state is! NotificationLoaded || state.isLoadingMore || !state.hasMore) {
+    if (state is! NotificationLoaded ||
+        state.isLoadingMore ||
+        !state.hasMore ||
+        state.notifications.isEmpty) {
       return;
     }
 
@@ -64,17 +78,24 @@ class NotificationCubit extends Cubit<NotificationState> {
         before: lastNotification.createdAt,
       );
 
+      final combined = List<NotificationModel>.from([
+        ...currentState.notifications,
+        ...moreNotifications,
+      ])..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+      if (isClosed) return;
       emit(
         currentState.copyWith(
-          notifications: [...currentState.notifications, ...moreNotifications],
+          notifications: combined,
           isLoadingMore: false,
           hasMore: moreNotifications.length >= _pageSize,
         ),
       );
     } catch (e) {
+      if (isClosed) return;
       emit(
         NotificationError(
-          'Failed to load more: ${e.toString()}',
+          'Failed to load more: $e',
           notifications: currentState.notifications,
         ),
       );

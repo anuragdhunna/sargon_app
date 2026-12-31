@@ -32,7 +32,7 @@ extension _PODetailScreenMethods on PODetailScreen {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Created by ${po.createdBy}',
+                      'Created by ${_createdByLabel(po)}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: Colors.grey.shade700,
                       ),
@@ -406,6 +406,16 @@ extension _PODetailScreenMethods on PODetailScreen {
         ],
       ),
     );
+  }
+
+  String _createdByLabel(PurchaseOrder po) {
+    final createdBy = po.createdBy?.trim();
+    if (createdBy != null &&
+        createdBy.isNotEmpty &&
+        createdBy.toLowerCase() != 'null') {
+      return createdBy;
+    }
+    return 'Manager';
   }
 
   Color _getStatusColor(POStatus status) {

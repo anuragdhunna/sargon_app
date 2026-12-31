@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/theme/app_design.dart';
+import 'package:hotel_manager/core/localization/app_language_cubit.dart';
+import 'package:hotel_manager/core/localization/app_strings.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
 import '../widgets/kds_ticket.dart';
@@ -19,19 +21,22 @@ class _KitchenScreenState extends State<KitchenScreen> {
   CourseType? _selectedCourse;
 
   static const _courseFilters = <(CourseType?, String)>[
-    (null, 'All'),
-    (CourseType.starters, 'Starters'),
-    (CourseType.mains, 'Mains'),
-    (CourseType.drinks, 'Drinks'),
-    (CourseType.desserts, 'Desserts'),
+    (null, 'all'),
+    (CourseType.starters, 'starters'),
+    (CourseType.mains, 'mains'),
+    (CourseType.drinks, 'drinks'),
+    (CourseType.desserts, 'desserts'),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
+    final isNarrow = MediaQuery.sizeOf(context).width < 700;
+
     return Scaffold(
       backgroundColor: AppDesign.neutral100,
       appBar: AppBar(
-        title: const Text('Kitchen Display System (KDS)'),
+        title: Text(AppStrings.t(lang, 'kitchenTitle')),
         backgroundColor: Colors.white,
         elevation: 1,
         centerTitle: false,
@@ -44,12 +49,22 @@ class _KitchenScreenState extends State<KitchenScreen> {
             icon: const Icon(Icons.info_outline, color: AppDesign.neutral700),
             onPressed: () => _showKdsInfo(context),
           ),
-          const KdsLegend(),
+          if (!isNarrow) const KdsLegend(),
         ],
       ),
       body: Column(
         children: [
-          _buildCourseFilterBar(),
+          if (isNarrow)
+            Container(
+              width: double.infinity,
+              color: Colors.white,
+              padding: const EdgeInsets.only(bottom: 6),
+              child: const SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: KdsLegend(),
+              ),
+            ),
+          _buildCourseFilterBar(lang),
           Expanded(
             child: BlocBuilder<OrderCubit, OrderState>(
               builder: (context, state) {
@@ -87,7 +102,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'No active kitchen orders.',
+                            AppStrings.t(lang, 'noActiveTickets'),
                             style: AppDesign.bodyLarge.copyWith(
                               color: AppDesign.neutral600,
                             ),
@@ -99,17 +114,29 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
                   return LayoutBuilder(
                     builder: (context, constraints) {
-                      final crossAxisCount = constraints.maxWidth > 1200
-                          ? 3
-                          : (constraints.maxWidth > 800 ? 2 : 1);
+                      if (constraints.maxWidth < 700) {
+                        return ListView.separated(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: activeOrders.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final order = activeOrders[index];
+                            return SizedBox(
+                              height: _estimateTicketHeight(order),
+                              child: KdsTicket(order: order),
+                            );
+                          },
+                        );
+                      }
 
+                      final crossAxisCount = constraints.maxWidth > 1200 ? 3 : 2;
                       return GridView.builder(
                         padding: const EdgeInsets.all(16),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: crossAxisCount,
                           crossAxisSpacing: 16,
                           mainAxisSpacing: 16,
-                          childAspectRatio: 0.9,
+                          mainAxisExtent: 360,
                         ),
                         itemCount: activeOrders.length,
                         itemBuilder: (context, index) {
@@ -131,7 +158,34 @@ class _KitchenScreenState extends State<KitchenScreen> {
     );
   }
 
-  Widget _buildCourseFilterBar() {
+  /// Estimates a tight height for [KdsTicket] on mobile so 1-item tickets
+  /// do not leave huge blank space while preserving its internal scroll view.
+  double _estimateTicketHeight(Order order) {
+    const double headerHeight = 96;
+    const double bodyPadding = 24;
+    const double dividerHeight = 16;
+    double itemsHeight = 0;
+
+    for (int i = 0; i < order.items.length; i++) {
+      final item = order.items[i];
+      double rowHeight = 58;
+      if (item.notes != null && item.notes!.isNotEmpty) {
+        rowHeight += 22;
+      }
+      if (item.kdsStatus == KdsStatus.fired ||
+          item.kdsStatus == KdsStatus.preparing) {
+        rowHeight += 16;
+      }
+      itemsHeight += rowHeight + (i > 0 ? dividerHeight : 0);
+    }
+
+    final double notesHeight =
+        (order.orderNotes != null && order.orderNotes!.isNotEmpty) ? 46 : 0;
+
+    return headerHeight + bodyPadding + itemsHeight + notesHeight;
+  }
+
+  Widget _buildCourseFilterBar(AppLanguage lang) {
     return Container(
       height: 52,
       color: Colors.white,
@@ -141,11 +195,11 @@ class _KitchenScreenState extends State<KitchenScreen> {
         itemCount: _courseFilters.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final (course, label) = _courseFilters[index];
+          final (course, key) = _courseFilters[index];
           final isSelected = _selectedCourse == course;
           return Center(
             child: FilterChip(
-              label: Text(label),
+              label: Text(AppStrings.t(lang, key)),
               selected: isSelected,
               onSelected: (_) => setState(() => _selectedCourse = course),
             ),

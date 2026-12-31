@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/core/localization/app_language_cubit.dart';
+import 'package:hotel_manager/core/localization/app_strings.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/logic/goods_receipt_cubit.dart';
@@ -32,10 +34,20 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
   String _searchQuery = '';
   DeliveryStatus? _selectedFilter;
 
+  AppLanguage _watchLanguage(BuildContext context) {
+    try {
+      return context.watch<AppLanguageCubit>().state;
+    } on ProviderNotFoundException {
+      return AppLanguage.en;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final lang = _watchLanguage(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('GRN Tracking')),
+      appBar: AppBar(title: Text(AppStrings.t(lang, 'grnTracking'))),
       body: Column(
         children: [
           Padding(
@@ -43,14 +55,14 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
             child: Column(
               children: [
                 PremiumSearchBar(
-                  hintText: 'Search GRN or vendor...',
+                  hintText: AppStrings.t(lang, 'searchGrn'),
                   onSearch: (query) {
                     setState(() {
                       _searchQuery = query;
                     });
                   },
                   showFilter: true,
-                  onFilterTap: () => _showFilterMenu(context),
+                  onFilterTap: () => _showFilterMenu(context, lang),
                 ),
                 if (_selectedFilter != null) ...[
                   const SizedBox(height: AppDesign.space3),
@@ -72,7 +84,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                         ),
                         const SizedBox(width: AppDesign.space2),
                         Text(
-                          'Filtered by: ${_selectedFilter!.displayName}',
+                          '${AppStrings.t(lang, 'filteredBy')}: ${_selectedFilter!.localizedLabel(lang)}',
                           style: AppDesign.bodySmall.copyWith(
                             color: _getFilterColor(),
                             fontWeight: FontWeight.w600,
@@ -89,7 +101,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                             padding: EdgeInsets.zero,
                             minimumSize: const Size(50, 30),
                           ),
-                          child: const Text('Clear'),
+                          child: Text(AppStrings.t(lang, 'clear')),
                         ),
                       ],
                     ),
@@ -104,9 +116,9 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                 if (state is GoodsReceiptError) {
                   return EmptyState(
                     icon: Icons.error_outline,
-                    title: 'Failed to Load GRNs',
+                    title: AppStrings.t(lang, 'failedToLoadGrns'),
                     message: state.message,
-                    actionLabel: 'Retry',
+                    actionLabel: AppStrings.t(lang, 'retry'),
                     onAction: () {
                       final authState = context.read<AuthCubit>().state;
                       if (authState is AuthVerified) {
@@ -148,13 +160,13 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                 if (grns.isEmpty) {
                   return EmptyState(
                     icon: Icons.receipt_long,
-                    title: 'No GRNs Found',
+                    title: AppStrings.t(lang, 'noGrnFound'),
                     message: _selectedFilter == null && _searchQuery.isEmpty
-                        ? 'No goods have been received yet'
-                        : 'Try adjusting your search or filters',
+                        ? AppStrings.t(lang, 'noGrnYet')
+                        : AppStrings.t(lang, 'adjustSearchOrFilters'),
                     actionLabel:
                         _selectedFilter != null || _searchQuery.isNotEmpty
-                        ? 'Clear Filters'
+                        ? AppStrings.t(lang, 'clearFilters')
                         : null,
                     onAction: _selectedFilter != null || _searchQuery.isNotEmpty
                         ? () {
@@ -173,7 +185,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                   separatorBuilder: (context, index) =>
                       const SizedBox(height: AppDesign.space3),
                   itemBuilder: (context, index) {
-                    return _buildGRNCard(context, grns[index]);
+                    return _buildGRNCard(context, grns[index], lang);
                   },
                 );
               },
@@ -184,7 +196,11 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
     );
   }
 
-  Widget _buildGRNCard(BuildContext context, GoodsReceiptNote grn) {
+  Widget _buildGRNCard(
+    BuildContext context,
+    GoodsReceiptNote grn,
+    AppLanguage lang,
+  ) {
     final deliveryStatus = _calculateDeliveryStatus(grn);
     final daysDelayed = _calculateDaysDelayed(grn);
 
@@ -201,7 +217,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                     Text(grn.grnNumber, style: AppDesign.titleMedium),
                     const SizedBox(height: 2),
                     Text(
-                      grn.vendorName ?? 'No Vendor',
+                      grn.vendorName ?? AppStrings.t(lang, 'noVendor'),
                       style: AppDesign.bodySmall.copyWith(
                         color: AppDesign.neutral500,
                       ),
@@ -209,7 +225,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                   ],
                 ),
               ),
-              _buildDeliveryStatusBadge(deliveryStatus, daysDelayed),
+              _buildDeliveryStatusBadge(deliveryStatus, daysDelayed, lang),
             ],
           ),
           const SizedBox(height: AppDesign.space3),
@@ -220,21 +236,21 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
               Expanded(
                 child: _buildInfoItem(
                   icon: Icons.calendar_today,
-                  label: 'Received',
+                  label: AppStrings.t(lang, 'received'),
                   value: DateFormat('dd MMM yyyy').format(grn.receivedAt),
                 ),
               ),
               Expanded(
                 child: _buildInfoItem(
                   icon: Icons.inventory_2,
-                  label: 'Items',
+                  label: AppStrings.t(lang, 'items'),
                   value: '${grn.lineItems.length}',
                 ),
               ),
               Expanded(
                 child: _buildInfoItem(
                   icon: Icons.person,
-                  label: 'Received By',
+                  label: AppStrings.t(lang, 'receivedBy'),
                   value: grn.receivedByName.isNotEmpty
                       ? grn.receivedByName
                       : grn.receivedBy,
@@ -277,7 +293,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
                     ),
                     const SizedBox(width: AppDesign.space2),
                     Text(
-                      'View PO: ${grn.purchaseOrderNumber ?? grn.purchaseOrderId}',
+                      '${AppStrings.t(lang, 'viewPo')}: ${grn.purchaseOrderNumber ?? grn.purchaseOrderId}',
                       style: AppDesign.bodySmall.copyWith(
                         color: AppDesign.primaryStart,
                         fontWeight: FontWeight.w600,
@@ -299,17 +315,28 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
     );
   }
 
-  Widget _buildDeliveryStatusBadge(DeliveryStatus status, int daysDelayed) {
+  Widget _buildDeliveryStatusBadge(
+    DeliveryStatus status,
+    int daysDelayed,
+    AppLanguage lang,
+  ) {
     switch (status) {
       case DeliveryStatus.onTime:
-        return StatusBadge.success(label: 'On Time', icon: Icons.check_circle);
+        return StatusBadge.success(
+          label: AppStrings.t(lang, 'onTime'),
+          icon: Icons.check_circle,
+        );
       case DeliveryStatus.delayed:
+        final dayUnit = AppStrings.t(lang, daysDelayed == 1 ? 'day' : 'days');
         return StatusBadge.error(
-          label: 'Delayed ($daysDelayed days)',
+          label: '${AppStrings.t(lang, 'delayed')} ($daysDelayed $dayUnit)',
           icon: Icons.warning,
         );
       case DeliveryStatus.pending:
-        return StatusBadge.warning(label: 'Pending', icon: Icons.pending);
+        return StatusBadge.warning(
+          label: AppStrings.t(lang, 'pending'),
+          icon: Icons.pending,
+        );
     }
   }
 
@@ -365,7 +392,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
     return daysSinceReceived > 3 ? daysSinceReceived - 3 : 0;
   }
 
-  void _showFilterMenu(BuildContext context) {
+  void _showFilterMenu(BuildContext context, AppLanguage lang) {
     showModalBottomSheet(
       context: context,
       builder: (context) => Container(
@@ -374,11 +401,14 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Filter by Delivery Status', style: AppDesign.titleLarge),
+            Text(
+              AppStrings.t(lang, 'filterByDeliveryStatus'),
+              style: AppDesign.titleLarge,
+            ),
             const SizedBox(height: AppDesign.space4),
             ListTile(
               leading: const Icon(Icons.all_inclusive),
-              title: const Text('All GRNs'),
+              title: Text(AppStrings.t(lang, 'allGrns')),
               selected: _selectedFilter == null,
               onTap: () {
                 setState(() {
@@ -391,7 +421,7 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
             ...DeliveryStatus.values.map((status) {
               return ListTile(
                 leading: Icon(_getStatusIcon(status)),
-                title: Text(status.displayName),
+                title: Text(status.localizedLabel(lang)),
                 trailing: _selectedFilter == status
                     ? const Icon(Icons.check, color: AppDesign.success)
                     : null,
@@ -447,14 +477,16 @@ class _GRNTrackingScreenState extends State<GRNTrackingScreen> {
 enum DeliveryStatus { onTime, delayed, pending }
 
 extension DeliveryStatusExtension on DeliveryStatus {
-  String get displayName {
+  String get displayName => localizedLabel(AppLanguage.en);
+
+  String localizedLabel(AppLanguage lang) {
     switch (this) {
       case DeliveryStatus.onTime:
-        return 'On Time';
+        return AppStrings.t(lang, 'onTime');
       case DeliveryStatus.delayed:
-        return 'Delayed';
+        return AppStrings.t(lang, 'delayed');
       case DeliveryStatus.pending:
-        return 'Pending';
+        return AppStrings.t(lang, 'pending');
     }
   }
 }

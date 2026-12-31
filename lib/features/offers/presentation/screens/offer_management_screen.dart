@@ -25,50 +25,59 @@ class OfferManagementScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
       ),
-      body: BlocBuilder<OfferCubit, OfferState>(
-        builder: (context, state) {
-          if (state is OfferLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: SafeArea(
+        child: BlocBuilder<OfferCubit, OfferState>(
+          builder: (context, state) {
+            if (state is OfferLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          if (state is OfferError) {
-            return Center(child: Text('Error: ${state.message}'));
-          }
+            if (state is OfferError) {
+              return Center(child: Text('Error: ${state.message}'));
+            }
 
-          if (state is OfferLoaded) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionHeader(
-                    title: 'Active Offers',
-                    buttonLabel: 'Create New Offer',
-                    onPressed: () => _showOfferDialog(context),
-                  ),
-                  const SizedBox(height: 16),
-                  if (state.offers.isEmpty)
-                    const _EmptyState(message: 'No active offers.')
-                  else
-                    _OffersGrid(offers: state.offers),
-                  const SizedBox(height: 48),
-                  _SectionHeader(
-                    title: 'Happy Hours',
-                    buttonLabel: 'Set Happy Hour',
-                    onPressed: () => _showHappyHourDialog(context),
-                  ),
-                  const SizedBox(height: 16),
-                  if (state.happyHours.isEmpty)
-                    const _EmptyState(message: 'No happy hours scheduled.')
-                  else
-                    _HappyHoursList(happyHours: state.happyHours),
-                ],
-              ),
-            );
-          }
+            if (state is OfferLoaded) {
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final double pad = constraints.maxWidth < 600 ? 16 : 24;
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.all(pad),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SectionHeader(
+                          title: 'Active Offers',
+                          buttonLabel: 'Create New Offer',
+                          onPressed: () => _showOfferDialog(context),
+                        ),
+                        const SizedBox(height: 16),
+                        if (state.offers.isEmpty)
+                          const _EmptyState(message: 'No active offers.')
+                        else
+                          _OffersGrid(offers: state.offers),
+                        const SizedBox(height: 36),
+                        _SectionHeader(
+                          title: 'Happy Hours',
+                          buttonLabel: 'Set Happy Hour',
+                          onPressed: () => _showHappyHourDialog(context),
+                        ),
+                        const SizedBox(height: 16),
+                        if (state.happyHours.isEmpty)
+                          const _EmptyState(
+                            message: 'No happy hours scheduled.',
+                          )
+                        else
+                          _HappyHoursList(happyHours: state.happyHours),
+                      ],
+                    ),
+                  );
+                },
+              );
+            }
 
-          return const SizedBox.shrink();
-        },
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
   }
@@ -101,15 +110,21 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: AppDesign.titleLarge.copyWith(fontWeight: FontWeight.bold),
-        ),
-        PremiumButton.primary(label: buttonLabel, onPressed: onPressed),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          Text(
+            title,
+            style: AppDesign.titleLarge.copyWith(fontWeight: FontWeight.bold),
+          ),
+          PremiumButton.primary(label: buttonLabel, onPressed: onPressed),
+        ],
+      ),
     );
   }
 }
@@ -138,18 +153,42 @@ class _OffersGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: 1.5,
-      ),
-      itemCount: offers.length,
-      itemBuilder: (context, index) {
-        return _OfferCard(offer: offers[index]);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
+        final int columns = width >= 1000
+            ? 3
+            : width >= 600
+                ? 2
+                : 1;
+        const double spacing = 16;
+
+        if (columns == 1) {
+          return Column(
+            children: [
+              for (int i = 0; i < offers.length; i++) ...[
+                _OfferCard(offer: offers[i]),
+                if (i < offers.length - 1) const SizedBox(height: 12),
+              ],
+            ],
+          );
+        }
+
+        final double cardWidth =
+            ((width - spacing * (columns - 1)) / columns).floorToDouble();
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: offers
+              .map(
+                (offer) => SizedBox(
+                  width: cardWidth,
+                  child: _OfferCard(offer: offer),
+                ),
+              )
+              .toList(),
+        );
       },
     );
   }
@@ -164,13 +203,15 @@ class _OfferCard extends StatelessWidget {
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _TypeBadge(type: offer.offerType.name),
+              Flexible(child: _TypeBadge(type: offer.offerType.name)),
+              const Spacer(),
               Switch(
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 value: offer.isActive,
                 onChanged: (val) {
                   // Offer has no copyWith; preserve all fields when toggling.
@@ -205,23 +246,23 @@ class _OfferCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             offer.name,
             style: AppDesign.titleMedium.copyWith(fontWeight: FontWeight.bold),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
-            offer.discountType == DiscountType.percent
-                ? '${offer.discountValue}% Off'
-                : '₹${offer.discountValue} Off',
+            _formatDiscount(offer.discountType, offer.discountValue),
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
               color: Colors.green.shade700,
             ),
           ),
-          const Spacer(),
+          const SizedBox(height: 8),
           Text(
             offer.description ?? 'Generic discount for customers.',
             style: AppDesign.bodySmall.copyWith(color: AppDesign.neutral500),
@@ -276,64 +317,156 @@ class _HappyHourCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String daysText = _formatDays(happyHour.applicableDays);
+    final String discountText =
+        _formatDiscount(happyHour.discountType, happyHour.discountValue);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
+      padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
-        child: ListTile(
-          leading: const Icon(Icons.timer_outlined, color: Colors.orange),
-          title: Text(
-            happyHour.name,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          subtitle: Text(
-            '${happyHour.startTime} - ${happyHour.endTime} • ${happyHour.applicableDays.join(", ")}',
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                happyHour.discountType == DiscountType.percent
-                    ? '${happyHour.discountValue}% Off'
-                    : '₹${happyHour.discountValue} Off',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.green,
-                ),
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
               ),
-              const SizedBox(width: 8),
-              Switch(
-                value: happyHour.isActive,
-                onChanged: (val) {
-                  // HappyHour has no copyWith; preserve all fields when toggling.
-                  final updated = HappyHour(
-                    hotelId: happyHour.hotelId,
-                    id: happyHour.id,
-                    name: happyHour.name,
-                    applicableDays: happyHour.applicableDays,
-                    startTime: happyHour.startTime,
-                    endTime: happyHour.endTime,
-                    applicableCategoryIds: happyHour.applicableCategoryIds,
-                    applicableItemIds: happyHour.applicableItemIds,
-                    discountType: happyHour.discountType,
-                    discountValue: happyHour.discountValue,
-                    autoApply: happyHour.autoApply,
-                    isActive: val,
-                    priority: happyHour.priority,
-                    createdBy: happyHour.createdBy,
-                    createdOn: happyHour.createdOn,
-                    updatedBy: happyHour.updatedBy,
-                    updatedOn: happyHour.updatedOn,
-                    isDeleted: happyHour.isDeleted,
-                  );
-                  context.read<OfferCubit>().saveHappyHour(updated);
-                },
+              child: const Icon(Icons.timer_outlined, color: Colors.orange),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    happyHour.name,
+                    style: AppDesign.titleMedium.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${happyHour.startTime} – ${happyHour.endTime} • $daysText',
+                    style: AppDesign.bodySmall.copyWith(
+                      color: AppDesign.neutral600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    discountText,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green.shade700,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            Switch(
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              value: happyHour.isActive,
+              onChanged: (val) {
+                // HappyHour has no copyWith; preserve all fields when toggling.
+                final updated = HappyHour(
+                  hotelId: happyHour.hotelId,
+                  id: happyHour.id,
+                  name: happyHour.name,
+                  applicableDays: happyHour.applicableDays,
+                  startTime: happyHour.startTime,
+                  endTime: happyHour.endTime,
+                  applicableCategoryIds: happyHour.applicableCategoryIds,
+                  applicableItemIds: happyHour.applicableItemIds,
+                  discountType: happyHour.discountType,
+                  discountValue: happyHour.discountValue,
+                  autoApply: happyHour.autoApply,
+                  isActive: val,
+                  priority: happyHour.priority,
+                  createdBy: happyHour.createdBy,
+                  createdOn: happyHour.createdOn,
+                  updatedBy: happyHour.updatedBy,
+                  updatedOn: happyHour.updatedOn,
+                  isDeleted: happyHour.isDeleted,
+                );
+                context.read<OfferCubit>().saveHappyHour(updated);
+              },
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+String _formatDiscount(DiscountType? type, double value) {
+  final String formatted =
+      value == value.roundToDouble() ? value.toInt().toString() : '$value';
+  return type == DiscountType.percent ? '$formatted% Off' : '₹$formatted Off';
+}
+
+const List<String> _dayOrder = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+const List<String> _dayShort = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+];
+
+String _formatDays(List<String> days) {
+  final indices = days
+      .map(
+        (d) => _dayOrder.indexWhere(
+          (name) => name.toLowerCase() == d.trim().toLowerCase(),
+        ),
+      )
+      .where((i) => i >= 0)
+      .toSet()
+      .toList()
+    ..sort();
+
+  if (indices.isEmpty) return days.join(', ');
+  if (indices.length == 7) return 'Daily';
+
+  final List<String> parts = [];
+  int start = indices.first;
+  int end = start;
+  for (int i = 1; i <= indices.length; i++) {
+    final bool contiguous = i < indices.length && indices[i] == end + 1;
+    if (contiguous) {
+      end = indices[i];
+      continue;
+    }
+    if (end - start >= 2) {
+      parts.add('${_dayShort[start]}–${_dayShort[end]}');
+    } else if (end == start) {
+      parts.add(_dayShort[start]);
+    } else {
+      parts.add(_dayShort[start]);
+      parts.add(_dayShort[end]);
+    }
+    if (i < indices.length) {
+      start = indices[i];
+      end = start;
+    }
+  }
+  return parts.join(', ');
 }
 
 class _OfferFormDialog extends StatefulWidget {

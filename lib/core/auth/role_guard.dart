@@ -27,8 +27,27 @@ import 'package:hotel_manager/features/staff_mgmt/ui/edit_owner_screen.dart';
 import 'package:hotel_manager/features/dashboard/ui/super_admin_dashboard_screen.dart';
 
 class RoleGuard {
+  /// Roles permitted to view/manage other employees' attendance.
+  static const List<UserRole> attendanceAdminRoles = [
+    UserRole.superAdmin,
+    UserRole.owner,
+    UserRole.manager,
+  ];
+
   /// Check if a user role has access to a specific route
   static bool canAccess(UserRole role, String route) {
+    // Handle attendance routes explicitly so policy is single-source-of-truth.
+    if (route == AttendanceScreen.routeName ||
+        route == '/attendance/calendar') {
+      return true;
+    }
+    if (route == '/attendance/live' || route == '/attendance/reports') {
+      return attendanceAdminRoles.contains(role);
+    }
+    if (route.startsWith('${AttendanceScreen.routeName}/')) {
+      return attendanceAdminRoles.contains(role);
+    }
+
     // Owner and Super Admin have access to everything except superAdmin-only screens for owner
     if (role == UserRole.superAdmin) return true;
 
@@ -41,23 +60,11 @@ class RoleGuard {
 
     if (role == UserRole.owner) return true;
 
-    // Handle sub-routes by checking prefixes
-    if (route.startsWith(AttendanceScreen.routeName)) {
-      // Basic attendance is for everyone
-      if (route == AttendanceScreen.routeName) return true;
-
-      // Reports, Live Dashboard, Calendar - Manager only
-      if (route.startsWith('${AttendanceScreen.routeName}/')) {
-        return role == UserRole.manager;
-      }
-    }
-
     if (route.startsWith(ChecklistListScreen.routeName)) {
       if (route == ChecklistListScreen.routeName) {
         return [
           UserRole.manager,
           UserRole.chef,
-          UserRole.waiter,
           UserRole.housekeeping,
           UserRole.maintenance,
           UserRole.security,
@@ -78,9 +85,9 @@ class RoleGuard {
     }
 
     switch (route) {
-      // Dashboard - Manager, FrontDesk
+      // Dashboard - Manager only (Owner/SuperAdmin already returned true above)
       case DashboardScreen.routeName:
-        return [UserRole.manager, UserRole.frontDesk].contains(role);
+        return role == UserRole.manager;
 
       // Staff Management - Manager
       case UserManagementScreen.routeName:
@@ -90,17 +97,20 @@ class RoleGuard {
       case CustomerAnalyticsScreen.routeName:
         return [UserRole.manager, UserRole.frontDesk].contains(role);
 
-      // Inventory - Manager, Chef, Housekeeping (view only)
+      // Inventory - Manager, Chef (NOT Housekeeping)
       case InventoryScreen.routeName:
         return [
           UserRole.manager,
           UserRole.chef,
-          UserRole.housekeeping,
         ].contains(role);
 
-      // Order Taking - Manager, Waiter
+      // Order Taking - Manager, Waiter, FrontDesk
       case OrderTakingScreen.routeName:
-        return [UserRole.manager, UserRole.waiter].contains(role);
+        return [
+          UserRole.manager,
+          UserRole.waiter,
+          UserRole.frontDesk,
+        ].contains(role);
 
       // Order History - Manager, Waiter, FrontDesk
       case OrderHistoryScreen.routeName:
@@ -114,11 +124,11 @@ class RoleGuard {
       case KitchenScreen.routeName:
         return [UserRole.manager, UserRole.chef].contains(role);
 
-      // Incidents - Manager, FrontDesk, Housekeeping, Maintenance, Security, Staff
+      // Incidents - Manager, Chef, Housekeeping, Maintenance, Security, Staff
       case IncidentManagementScreen.routeName:
         return [
           UserRole.manager,
-          UserRole.frontDesk,
+          UserRole.chef,
           UserRole.housekeeping,
           UserRole.maintenance,
           UserRole.security,
@@ -139,11 +149,10 @@ class RoleGuard {
       case DiscountReportScreen.routeName:
         return role == UserRole.manager;
 
-      // Offers & Loyalty
+      // Offers & Loyalty - Manager
       case OfferManagementScreen.routeName:
-        return role == UserRole.manager;
       case LoyaltyManagementScreen.routeName:
-        return [UserRole.manager, UserRole.frontDesk].contains(role);
+        return role == UserRole.manager;
 
       // Notifications - all authenticated roles
       case NotificationScreen.routeName:
@@ -182,21 +191,21 @@ class RoleGuard {
   static String getDefaultRoute(UserRole role) {
     switch (role) {
       case UserRole.superAdmin:
+        return SuperAdminDashboardScreen.routeName;
       case UserRole.owner:
       case UserRole.manager:
-      case UserRole.frontDesk:
         return DashboardScreen.routeName;
+      case UserRole.frontDesk:
+        return RoomsScreen.routeName;
       case UserRole.waiter:
         return TableDashboardScreen.routeName;
       case UserRole.chef:
         return KitchenScreen.routeName;
       case UserRole.housekeeping:
-        return ChecklistListScreen.routeName;
       case UserRole.maintenance:
       case UserRole.security:
       case UserRole.staff:
-        return ChecklistListScreen
-            .routeName; // Default fallback for generic staff
+        return ChecklistListScreen.routeName;
     }
   }
 }

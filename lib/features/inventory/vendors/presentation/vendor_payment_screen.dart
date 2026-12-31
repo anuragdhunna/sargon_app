@@ -104,7 +104,8 @@ class _VendorPaymentScreenState extends State<VendorPaymentScreen> {
                               .where(
                                 (po) =>
                                     po.status == POStatus.sent ||
-                                    po.status == POStatus.partial,
+                                    po.status == POStatus.partial ||
+                                    po.status == POStatus.completed,
                               )
                               .toList();
 
@@ -369,7 +370,7 @@ class _VendorPaymentScreenState extends State<VendorPaymentScreen> {
             borderRadius: BorderRadius.circular(AppDesign.radiusSm),
           ),
           child: Text(
-            'Done',
+            'Completed (Due)',
             style: AppDesign.labelSmall.copyWith(color: AppDesign.success),
           ),
         );

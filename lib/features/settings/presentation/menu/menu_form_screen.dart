@@ -42,6 +42,7 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
   DietaryType _dietaryType = DietaryType.veg;
   bool _isAvailable = true;
   List<RecipeIngredient> _recipe = [];
+  bool _showRecipeError = false;
 
   // Image Upload
   XFile? _selectedImage;
@@ -63,7 +64,7 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
       _dietaryType = item.dietaryType;
       _isAvailable = item.isAvailable;
       _currentImageUrl = item.imageUrl;
-      _recipe = item.recipe ?? [];
+      _recipe = List<RecipeIngredient>.from(item.recipe ?? []);
     }
   }
 
@@ -91,10 +92,11 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
     if (_formKey.currentState?.saveAndValidate() ?? false) {
       // 1. Validate Recipe
       if (_recipe.isEmpty) {
+        setState(() => _showRecipeError = true);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Please add at least one ingredient to the recipe.'),
-            backgroundColor: Colors.orange,
+            content: Text('Please add at least 1 ingredient to track inventory'),
+            backgroundColor: Colors.redAccent,
           ),
         );
         return;
@@ -303,13 +305,54 @@ class _MenuFormScreenState extends State<MenuFormScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Recipe Builder
+              // Recipe Builder (mandatory for inventory tracking)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text.rich(
+                  const TextSpan(
+                    text: 'Ingredients / Recipe ',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    children: [
+                      TextSpan(
+                        text: '*',
+                        style: TextStyle(
+                          color: Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      TextSpan(
+                        text: ' (Required to track inventory)',
+                        style: TextStyle(
+                          color: Colors.grey,
+                          fontWeight: FontWeight.normal,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               RecipeBuilderWidget(
                 initialRecipe: _recipe,
                 onChanged: (newRecipe) {
-                  _recipe = newRecipe;
+                  setState(() {
+                    _recipe = newRecipe;
+                    if (_recipe.isNotEmpty) _showRecipeError = false;
+                  });
                 },
               ),
+              if (_showRecipeError && _recipe.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Please add at least 1 ingredient to track inventory',
+                      style: TextStyle(color: Colors.red, fontSize: 12),
+                    ),
+                  ),
+                ),
 
               const SizedBox(height: 24),
               SizedBox(

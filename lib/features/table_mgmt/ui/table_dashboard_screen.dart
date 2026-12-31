@@ -6,6 +6,8 @@ import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/billing/ui/billing_screen.dart';
 import 'package:hotel_manager/features/orders/presentation/order_history/ui/order_history_screen.dart';
 import 'package:hotel_manager/features/orders/presentation/order_taking/ui/order_taking_screen.dart';
+import '../../../core/localization/app_language_cubit.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/models/models.dart';
 import '../../../theme/app_design.dart';
 import '../logic/table_cubit.dart';
@@ -14,6 +16,21 @@ import '../../orders/logic/order_cubit.dart';
 import '../../../component/buttons/premium_button.dart';
 import '../../checklists/ui/checklist_list_screen.dart';
 
+Color _tableStatusColor(TableStatus status) {
+  switch (status) {
+    case TableStatus.available:
+      return Colors.green;
+    case TableStatus.occupied:
+      return Colors.orange.shade700;
+    case TableStatus.billed:
+      return Colors.deepPurple;
+    case TableStatus.cleaning:
+      return Colors.blueGrey;
+    case TableStatus.reserved:
+      return Colors.indigo;
+  }
+}
+
 class TableDashboardScreen extends StatelessWidget {
   const TableDashboardScreen({super.key});
 
@@ -21,10 +38,11 @@ class TableDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
       appBar: AppBar(
-        title: const Text('Table Management'),
+        title: Text(AppStrings.t(lang, 'tablesTitle')),
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
@@ -36,73 +54,81 @@ class TableDashboardScreen extends StatelessWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.info_outline, color: AppDesign.primaryStart),
-            onPressed: () => _showTablesGuide(context),
+            onPressed: () => _showTablesGuide(context, lang),
             tooltip: 'Floor Plan Guide',
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: BlocBuilder<TableCubit, TableState>(
-        builder: (context, tableState) {
-          if (tableState is TableLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (tableState is TableError) {
-            return Center(child: Text(tableState.message));
-          }
-          if (tableState is TableLoaded) {
-            return BlocBuilder<OrderCubit, OrderState>(
-              builder: (context, orderState) {
-                final orders = orderState is OrderLoaded
-                    ? orderState.orders
-                    : <Order>[];
+      body: SafeArea(
+        top: false,
+        child: BlocBuilder<TableCubit, TableState>(
+          builder: (context, tableState) {
+            if (tableState is TableLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (tableState is TableError) {
+              return Center(child: Text(tableState.message));
+            }
+            if (tableState is TableLoaded) {
+              return BlocBuilder<OrderCubit, OrderState>(
+                builder: (context, orderState) {
+                  final orders = orderState is OrderLoaded
+                      ? orderState.orders
+                      : <Order>[];
 
-                return _TableDashboardContent(
-                  tables: tableState.tables,
-                  orders: orders,
-                );
-              },
-            );
-          }
-          return const SizedBox.shrink();
-        },
+                  return _TableDashboardContent(
+                    tables: tableState.tables,
+                    orders: orders,
+                  );
+                },
+              );
+            }
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
   }
 
-  void _showTablesGuide(BuildContext context) {
+  void _showTablesGuide(BuildContext context, AppLanguage lang) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Floor Plan Guide'),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'Table Statuses:',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             _StatusGuideItem(
               color: Colors.green,
-              label: 'Available',
+              label: AppStrings.t(lang, 'available'),
               desc: 'Ready for seating.',
             ),
             _StatusGuideItem(
-              color: Colors.red,
-              label: 'Occupied',
+              color: Colors.orange.shade700,
+              label: AppStrings.t(lang, 'occupied'),
               desc: 'Guests seated, ordering active.',
             ),
             _StatusGuideItem(
-              color: Colors.orange,
-              label: 'Billed',
+              color: Colors.deepPurple,
+              label: AppStrings.t(lang, 'billed'),
               desc: 'Bill generated, payment pending.',
             ),
             _StatusGuideItem(
-              color: Colors.blue,
-              label: 'Cleaning',
+              color: Colors.blueGrey,
+              label: AppStrings.t(lang, 'cleaning'),
               desc: 'Tables being prepared.',
+            ),
+            _StatusGuideItem(
+              color: Colors.indigo,
+              label: AppStrings.t(lang, 'reserved'),
+              desc: 'Held for upcoming guests.',
             ),
             SizedBox(height: 16),
             Text('Quick Tips:', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -123,7 +149,7 @@ class TableDashboardScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(AppStrings.t(lang, 'close')),
           ),
         ],
       ),
@@ -180,13 +206,14 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
     final filteredTables = _selectedFilter == null
         ? widget.tables
         : widget.tables.where((t) => t.status == _selectedFilter).toList();
 
     return Column(
       children: [
-        _buildFilterRow(),
+        _buildFilterRow(lang),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -216,13 +243,14 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
                 );
               }
 
+              final isMobile = constraints.maxWidth <= 800;
               return GridView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(isMobile ? 12 : 16),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 1.1,
+                  crossAxisSpacing: isMobile ? 12 : 16,
+                  mainAxisSpacing: isMobile ? 12 : 16,
+                  childAspectRatio: isMobile ? 1.05 : 1.1,
                 ),
                 itemCount: filteredTables.length,
                 itemBuilder: (context, index) {
@@ -258,75 +286,80 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
     );
   }
 
-  Widget _buildFilterRow() {
+  Widget _buildFilterRow(AppLanguage lang) {
     return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      color: Colors.white,
+      height: 44,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          bottom: BorderSide(color: AppDesign.neutral200),
+        ),
+      ),
       child: ListView(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         children: [
           _FilterChip(
-            label: 'All Tables',
+            label: AppStrings.t(lang, 'all'),
             count: widget.tables.length,
             isSelected: _selectedFilter == null,
             onSelected: () => setState(() => _selectedFilter = null),
-            color: AppDesign.neutral600,
+            color: AppDesign.neutral700,
           ),
           const SizedBox(width: 8),
           _FilterChip(
-            label: 'Occupied',
-            count: widget.tables
-                .where((t) => t.status == TableStatus.occupied)
-                .length,
-            isSelected: _selectedFilter == TableStatus.occupied,
-            onSelected: () =>
-                setState(() => _selectedFilter = TableStatus.occupied),
-            color: Colors.red,
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Billed (Unpaid)',
-            count: widget.tables
-                .where((t) => t.status == TableStatus.billed)
-                .length,
-            isSelected: _selectedFilter == TableStatus.billed,
-            onSelected: () =>
-                setState(() => _selectedFilter = TableStatus.billed),
-            color: Colors.orange,
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Cleaning',
-            count: widget.tables
-                .where((t) => t.status == TableStatus.cleaning)
-                .length,
-            isSelected: _selectedFilter == TableStatus.cleaning,
-            onSelected: () =>
-                setState(() => _selectedFilter = TableStatus.cleaning),
-            color: Colors.blue,
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Available',
+            label: AppStrings.t(lang, 'available'),
             count: widget.tables
                 .where((t) => t.status == TableStatus.available)
                 .length,
             isSelected: _selectedFilter == TableStatus.available,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.available),
-            color: Colors.green,
+            color: _tableStatusColor(TableStatus.available),
           ),
           const SizedBox(width: 8),
           _FilterChip(
-            label: 'Reserved',
+            label: AppStrings.t(lang, 'occupied'),
+            count: widget.tables
+                .where((t) => t.status == TableStatus.occupied)
+                .length,
+            isSelected: _selectedFilter == TableStatus.occupied,
+            onSelected: () =>
+                setState(() => _selectedFilter = TableStatus.occupied),
+            color: _tableStatusColor(TableStatus.occupied),
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: AppStrings.t(lang, 'billed'),
+            count: widget.tables
+                .where((t) => t.status == TableStatus.billed)
+                .length,
+            isSelected: _selectedFilter == TableStatus.billed,
+            onSelected: () =>
+                setState(() => _selectedFilter = TableStatus.billed),
+            color: _tableStatusColor(TableStatus.billed),
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: AppStrings.t(lang, 'cleaning'),
+            count: widget.tables
+                .where((t) => t.status == TableStatus.cleaning)
+                .length,
+            isSelected: _selectedFilter == TableStatus.cleaning,
+            onSelected: () =>
+                setState(() => _selectedFilter = TableStatus.cleaning),
+            color: _tableStatusColor(TableStatus.cleaning),
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: AppStrings.t(lang, 'reserved'),
             count: widget.tables
                 .where((t) => t.status == TableStatus.reserved)
                 .length,
             isSelected: _selectedFilter == TableStatus.reserved,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.reserved),
-            color: Colors.purple,
+            color: _tableStatusColor(TableStatus.reserved),
           ),
         ],
       ),
@@ -351,42 +384,59 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: FilterChip(
-        selected: isSelected,
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: isSelected ? Colors.white : color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                count.toString(),
-                style: AppDesign.bodySmall.copyWith(
-                  color: isSelected ? color : color,
-                  fontWeight: FontWeight.bold,
-                ),
+    return Center(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onSelected,
+          borderRadius: BorderRadius.circular(20),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: isSelected ? color : color.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isSelected ? color : color.withValues(alpha: 0.35),
               ),
             ),
-          ],
-        ),
-        onSelected: (_) => onSelected(),
-        selectedColor: color,
-        checkmarkColor: Colors.white,
-        labelStyle: AppDesign.bodyMedium.copyWith(
-          color: isSelected ? Colors.white : AppDesign.neutral700,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        ),
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: isSelected ? color : AppDesign.neutral300),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: AppDesign.bodySmall.copyWith(
+                    color: isSelected ? Colors.white : color,
+                    fontWeight: FontWeight.w600,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.white.withValues(alpha: 0.25)
+                        : color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    count.toString(),
+                    style: AppDesign.bodySmall.copyWith(
+                      color: isSelected ? Colors.white : color,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -430,23 +480,11 @@ class _TableTile extends StatelessWidget {
     }
   }
 
-  Color _getStatusColor() {
-    switch (table.status) {
-      case TableStatus.available:
-        return Colors.green;
-      case TableStatus.occupied:
-        return Colors.red;
-      case TableStatus.billed:
-        return Colors.orange;
-      case TableStatus.cleaning:
-        return Colors.blue;
-      case TableStatus.reserved:
-        return Colors.purple;
-    }
-  }
+  Color _getStatusColor() => _tableStatusColor(table.status);
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
     final statusColor = _getStatusColor();
     final hasReady = _hasReadyOrder;
     final borderColor = hasReady ? Colors.green : statusColor.withOpacity(0.3);
@@ -462,45 +500,46 @@ class _TableTile extends StatelessWidget {
           context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
           return;
         }
-        _showTableQuickActions(context);
+        _showTableQuickActions(context, lang);
       },
       onLongPress: () {
         if (!_canManageTables(context)) return;
         _showManagerActions(context);
       },
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderColor, width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: (hasReady ? Colors.green : statusColor).withOpacity(0.12),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: hasReady ? Colors.green : borderColor,
+              width: 1.5,
             ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            // Status Indicator (Top bar)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 4,
-              child: Container(
-                decoration: BoxDecoration(
+            boxShadow: [
+              BoxShadow(
+                color: (hasReady ? Colors.green : statusColor)
+                    .withValues(alpha: 0.12),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              // Crisp top status strip
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 5,
+                child: ColoredBox(
                   color: hasReady ? Colors.green : statusColor,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(16),
-                  ),
                 ),
               ),
-            ),
 
-            Padding(
-              padding: const EdgeInsets.all(12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -526,9 +565,9 @@ class _TableTile extends StatelessWidget {
                             color: Colors.green,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
-                            'READY',
-                            style: TextStyle(
+                          child: Text(
+                            AppStrings.t(lang, 'ready').toUpperCase(),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -596,7 +635,7 @@ class _TableTile extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: PremiumButton.outline(
-                          label: 'Mark Clean',
+                          label: AppStrings.t(lang, 'markClean'),
                           onPressed: () => _markTableClean(context),
                           isFullWidth: true,
                         ),
@@ -607,11 +646,12 @@ class _TableTile extends StatelessWidget {
             ),
           ],
         ),
+        ),
       ),
     );
   }
 
-  void _showTableQuickActions(BuildContext context) {
+  void _showTableQuickActions(BuildContext context, AppLanguage lang) {
     final readyOrders = tableOrders
         .where((o) => o.status == OrderStatus.ready)
         .toList();
@@ -647,7 +687,7 @@ class _TableTile extends StatelessWidget {
               if (table.status == TableStatus.cleaning) ...[
                 ListTile(
                   leading: const Icon(Icons.check_circle, color: Colors.green),
-                  title: const Text('Mark Clean'),
+                  title: Text(AppStrings.t(lang, 'markClean')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _markTableClean(context);
@@ -670,8 +710,8 @@ class _TableTile extends StatelessWidget {
                     leading: const Icon(Icons.room_service, color: Colors.green),
                     title: Text(
                       readyOrders.length == 1
-                          ? 'Mark Served'
-                          : 'Mark Served (${readyOrders.length})',
+                          ? AppStrings.t(lang, 'markServed')
+                          : '${AppStrings.t(lang, 'markServed')} (${readyOrders.length})',
                     ),
                     onTap: () {
                       Navigator.pop(sheetContext);
@@ -686,7 +726,7 @@ class _TableTile extends StatelessWidget {
                     Icons.add_circle_outline,
                     color: AppDesign.primaryStart,
                   ),
-                  title: const Text('Add Round'),
+                  title: Text(AppStrings.t(lang, 'addRound')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
@@ -697,7 +737,7 @@ class _TableTile extends StatelessWidget {
                     Icons.receipt_long,
                     color: AppDesign.neutral700,
                   ),
-                  title: const Text('View Orders'),
+                  title: Text(AppStrings.t(lang, 'viewOrders')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     context.go(OrderHistoryScreen.routeName);
@@ -709,10 +749,10 @@ class _TableTile extends StatelessWidget {
                       Icons.swap_horiz,
                       color: AppDesign.primaryStart,
                     ),
-                    title: const Text('Transfer Table'),
+                    title: Text(AppStrings.t(lang, 'transferTable')),
                     onTap: () {
                       Navigator.pop(sheetContext);
-                      _showTransferTableDialog(context);
+                      _showTransferTableDialog(context, lang);
                     },
                   ),
                 ListTile(
@@ -739,7 +779,7 @@ class _TableTile extends StatelessWidget {
     );
   }
 
-  void _showTransferTableDialog(BuildContext context) {
+  void _showTransferTableDialog(BuildContext context, AppLanguage lang) {
     final tableState = context.read<TableCubit>().state;
     final availableTables = tableState is TableLoaded
         ? tableState.tables
@@ -779,7 +819,9 @@ class _TableTile extends StatelessWidget {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
-              title: Text('Transfer Table ${table.tableCode}'),
+              title: Text(
+                '${AppStrings.t(lang, 'transferTable')} ${table.tableCode}',
+              ),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -857,7 +899,7 @@ class _TableTile extends StatelessWidget {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
+                  child: Text(AppStrings.t(lang, 'cancel')),
                 ),
                 ElevatedButton(
                   onPressed: selectedTable == null
@@ -957,7 +999,7 @@ class _TableTile extends StatelessWidget {
               ListTile(
                 leading: const Icon(
                   Icons.cleaning_services,
-                  color: Colors.blue,
+                  color: Colors.blueGrey,
                 ),
                 title: const Text('Mark Cleaning'),
                 onTap: () {
@@ -973,7 +1015,7 @@ class _TableTile extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.lock_clock, color: Colors.purple),
+                leading: const Icon(Icons.lock_clock, color: Colors.indigo),
                 title: const Text('Mark Reserved'),
                 onTap: () {
                   final authState = context.read<AuthCubit>().state;

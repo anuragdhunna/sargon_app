@@ -54,13 +54,23 @@ extension DatabaseSeed on DatabaseService {
       ownerIds: const ['seed_user_owner'],
       status: 'active',
       enabledFeatures: const [
-        'restaurant',
-        'kds',
+        'dashboard',
+        'floorView',
+        'staff',
+        'customers',
         'rooms',
         'events',
         'inventory',
-        'loyalty',
+        'orders',
+        'kds',
+        'orderHistory',
+        'checklists',
+        'attendance',
+        'incidents',
+        'performance',
+        'auditLogs',
         'offers',
+        'loyalty',
       ],
       createdBy: 'system',
       createdOn: now,
@@ -158,52 +168,73 @@ extension DatabaseSeed on DatabaseService {
   }
 
   Future<List<MenuItem>> _seedMenu(String hotelId, DateTime now) async {
+    const chicken = ('seed_inv01', 'Chicken Breast', UnitType.kg);
+    const paneer = ('seed_inv02', 'Paneer', UnitType.kg);
+    const rice = ('seed_inv03', 'Basmati Rice', UnitType.kg);
+    const oil = ('seed_inv04', 'Cooking Oil', UnitType.liters);
+    const cream = ('seed_inv05', 'Fresh Cream', UnitType.liters);
+    const butter = ('seed_inv06', 'Butter', UnitType.kg);
+    const tomatoes = ('seed_inv07', 'Tomatoes', UnitType.kg);
+    const onions = ('seed_inv08', 'Onions', UnitType.kg);
+    const beer = ('seed_inv09', 'Kingfisher Ultra Cases', UnitType.bottles);
+    const tonic = ('seed_inv10', 'Tonic Water', UnitType.bottles);
+    const wine = ('seed_inv11', 'Sula Shiraz Bottles', UnitType.bottles);
+    const espresso = ('seed_inv12', 'Espresso Beans', UnitType.kg);
+
+    RecipeIngredient ing((String, String, UnitType) ref, double qty) =>
+        RecipeIngredient(
+          inventoryItemId: ref.$1,
+          name: ref.$2,
+          quantity: qty,
+          unit: ref.$3,
+        );
+
     final items = <MenuItem>[
       // Starters (5)
-      MenuItem(id: 'seed_m01', hotelId: hotelId, name: 'Paneer Tikka', description: 'Char-grilled cottage cheese in spiced yogurt', price: 340, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 18, createdOn: now),
-      MenuItem(id: 'seed_m02', hotelId: hotelId, name: 'Chicken Malai Kebab', description: 'Creamy grilled chicken skewers with mint chutney', price: 420, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 20, createdOn: now),
-      MenuItem(id: 'seed_m03', hotelId: hotelId, name: 'Crispy Corn Salt & Pepper', description: 'Wok-tossed sweet corn with scallions and chilli', price: 280, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 12, createdOn: now),
-      MenuItem(id: 'seed_m04', hotelId: hotelId, name: 'Amritsari Fish Fry', description: 'Carom-seeded crispy fish fillets', price: 480, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 18, createdOn: now),
-      MenuItem(id: 'seed_m05', hotelId: hotelId, name: 'Masala Egg Bruschetta', description: 'Spiced scrambled egg on sourdough toast', price: 260, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.eggiterian, preparationTimeMinutes: 10, createdOn: now),
+      MenuItem(id: 'seed_m01', hotelId: hotelId, name: 'Paneer Tikka', description: 'Char-grilled cottage cheese in spiced yogurt', price: 340, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 18, recipe: [ing(paneer, 0.2), ing(oil, 0.03), ing(onions, 0.08), ing(tomatoes, 0.05)], createdOn: now),
+      MenuItem(id: 'seed_m02', hotelId: hotelId, name: 'Chicken Malai Kebab', description: 'Creamy grilled chicken skewers with mint chutney', price: 420, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 20, recipe: [ing(chicken, 0.22), ing(cream, 0.06), ing(butter, 0.02)], createdOn: now),
+      MenuItem(id: 'seed_m03', hotelId: hotelId, name: 'Crispy Corn Salt & Pepper', description: 'Wok-tossed sweet corn with scallions and chilli', price: 280, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 12, recipe: [ing(oil, 0.04), ing(onions, 0.06), ing(tomatoes, 0.04)], createdOn: now),
+      MenuItem(id: 'seed_m04', hotelId: hotelId, name: 'Amritsari Fish Fry', description: 'Carom-seeded crispy fish fillets', price: 480, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 18, recipe: [ing(oil, 0.06), ing(onions, 0.05), ing(tomatoes, 0.04)], createdOn: now),
+      MenuItem(id: 'seed_m05', hotelId: hotelId, name: 'Masala Egg Bruschetta', description: 'Spiced scrambled egg on sourdough toast', price: 260, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.eggiterian, preparationTimeMinutes: 10, recipe: [ing(butter, 0.02), ing(tomatoes, 0.06), ing(onions, 0.04)], createdOn: now),
       // Main Course (7)
-      MenuItem(id: 'seed_m06', hotelId: hotelId, name: 'Butter Chicken', description: 'Tandoori chicken simmered in rich tomato makhani', price: 490, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 25, createdOn: now),
-      MenuItem(id: 'seed_m07', hotelId: hotelId, name: 'Dal Makhani', description: 'Slow-cooked black lentils finished with cream', price: 360, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 15, createdOn: now),
-      MenuItem(id: 'seed_m08', hotelId: hotelId, name: 'Paneer Lababdar', description: 'Cottage cheese cubes in velvety onion-tomato gravy', price: 390, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 20, createdOn: now),
-      MenuItem(id: 'seed_m09', hotelId: hotelId, name: 'Mutton Rogan Josh', description: 'Kashmiri braised lamb curry with aromatic spices', price: 620, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 30, createdOn: now),
-      MenuItem(id: 'seed_m10', hotelId: hotelId, name: 'Hyderabadi Veg Biryani', description: 'Saffron basmati rice layered with vegetables', price: 380, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 22, createdOn: now),
-      MenuItem(id: 'seed_m11', hotelId: hotelId, name: 'Chicken Dum Biryani', description: 'Fragrant slow-cooked chicken and basmati rice', price: 460, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 25, createdOn: now),
-      MenuItem(id: 'seed_m12', hotelId: hotelId, name: 'Garlic Butter Naan', description: 'Tandoor-baked leavened flatbread with garlic butter', price: 95, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 8, createdOn: now),
+      MenuItem(id: 'seed_m06', hotelId: hotelId, name: 'Butter Chicken', description: 'Tandoori chicken simmered in rich tomato makhani', price: 490, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 25, recipe: [ing(chicken, 0.25), ing(tomatoes, 0.15), ing(cream, 0.06), ing(butter, 0.04)], createdOn: now),
+      MenuItem(id: 'seed_m07', hotelId: hotelId, name: 'Dal Makhani', description: 'Slow-cooked black lentils finished with cream', price: 360, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 15, recipe: [ing(butter, 0.04), ing(cream, 0.05), ing(tomatoes, 0.1), ing(onions, 0.05)], createdOn: now),
+      MenuItem(id: 'seed_m08', hotelId: hotelId, name: 'Paneer Lababdar', description: 'Cottage cheese cubes in velvety onion-tomato gravy', price: 390, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 20, recipe: [ing(paneer, 0.2), ing(tomatoes, 0.14), ing(onions, 0.08), ing(cream, 0.05)], createdOn: now),
+      MenuItem(id: 'seed_m09', hotelId: hotelId, name: 'Mutton Rogan Josh', description: 'Kashmiri braised lamb curry with aromatic spices', price: 620, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 30, recipe: [ing(onions, 0.12), ing(tomatoes, 0.1), ing(oil, 0.04), ing(butter, 0.02)], createdOn: now),
+      MenuItem(id: 'seed_m10', hotelId: hotelId, name: 'Hyderabadi Veg Biryani', description: 'Saffron basmati rice layered with vegetables', price: 380, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 22, recipe: [ing(rice, 0.18), ing(onions, 0.08), ing(tomatoes, 0.06), ing(oil, 0.03)], createdOn: now),
+      MenuItem(id: 'seed_m11', hotelId: hotelId, name: 'Chicken Dum Biryani', description: 'Fragrant slow-cooked chicken and basmati rice', price: 460, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 25, recipe: [ing(chicken, 0.22), ing(rice, 0.18), ing(onions, 0.08), ing(oil, 0.03)], createdOn: now),
+      MenuItem(id: 'seed_m12', hotelId: hotelId, name: 'Garlic Butter Naan', description: 'Tandoor-baked leavened flatbread with garlic butter', price: 95, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 8, recipe: [ing(butter, 0.02), ing(oil, 0.01)], createdOn: now),
       // Desserts (4)
-      MenuItem(id: 'seed_m13', hotelId: hotelId, name: 'Gulab Jamun', description: 'Warm milk dumplings in cardamom rose syrup', price: 180, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
-      MenuItem(id: 'seed_m14', hotelId: hotelId, name: 'Rasmalai', description: 'Saffron milk-soaked paneer medallions', price: 220, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
-      MenuItem(id: 'seed_m15', hotelId: hotelId, name: 'Warm Chocolate Brownie', description: 'Fudgy walnut brownie with vanilla gelato', price: 280, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.eggiterian, preparationTimeMinutes: 10, createdOn: now),
-      MenuItem(id: 'seed_m16', hotelId: hotelId, name: 'Mango Kulfi', description: 'Traditional Alphonso mango frozen dessert', price: 200, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+      MenuItem(id: 'seed_m13', hotelId: hotelId, name: 'Gulab Jamun', description: 'Warm milk dumplings in cardamom rose syrup', price: 180, category: MenuCategory.dessert, imageUrl: 'https://images.unsplash.com/photo-1666190092159-3171cf0fbb12?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, recipe: [ing(cream, 0.04), ing(butter, 0.015)], createdOn: now),
+      MenuItem(id: 'seed_m14', hotelId: hotelId, name: 'Rasmalai', description: 'Saffron milk-soaked paneer medallions', price: 220, category: MenuCategory.dessert, imageUrl: 'https://images.unsplash.com/photo-1571115177098-24ec42ed204d?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, recipe: [ing(paneer, 0.1), ing(cream, 0.08)], createdOn: now),
+      MenuItem(id: 'seed_m15', hotelId: hotelId, name: 'Warm Chocolate Brownie', description: 'Fudgy walnut brownie with vanilla gelato', price: 280, category: MenuCategory.dessert, imageUrl: 'https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.eggiterian, preparationTimeMinutes: 10, recipe: [ing(butter, 0.03), ing(cream, 0.04)], createdOn: now),
+      MenuItem(id: 'seed_m16', hotelId: hotelId, name: 'Mango Kulfi', description: 'Traditional Alphonso mango frozen dessert', price: 200, category: MenuCategory.dessert, imageUrl: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, recipe: [ing(cream, 0.08), ing(butter, 0.01)], createdOn: now),
       // Drinks (4)
-      MenuItem(id: 'seed_m17', hotelId: hotelId, name: 'Fresh Lime Soda', description: 'Chilled sweet, salted, or mixed lime soda', price: 110, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
-      MenuItem(id: 'seed_m18', hotelId: hotelId, name: 'Masala Chai', description: 'Spiced Assam tea brewed with ginger and cardamom', price: 90, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
-      MenuItem(id: 'seed_m19', hotelId: hotelId, name: 'Virgin Mojito', description: 'Muddled fresh mint, lime, and sparkling soda', price: 190, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
-      MenuItem(id: 'seed_m20', hotelId: hotelId, name: 'Cold Coffee', description: 'Creamy iced espresso blended with milk', price: 210, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      MenuItem(id: 'seed_m17', hotelId: hotelId, name: 'Fresh Lime Soda', description: 'Chilled sweet, salted, or mixed lime soda', price: 110, category: MenuCategory.drink, imageUrl: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, recipe: [ing(tonic, 0.5)], createdOn: now),
+      MenuItem(id: 'seed_m18', hotelId: hotelId, name: 'Masala Chai', description: 'Spiced Assam tea brewed with ginger and cardamom', price: 90, category: MenuCategory.drink, imageUrl: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, recipe: [ing(cream, 0.03)], createdOn: now),
+      MenuItem(id: 'seed_m19', hotelId: hotelId, name: 'Virgin Mojito', description: 'Muddled fresh mint, lime, and sparkling soda', price: 190, category: MenuCategory.drink, imageUrl: 'https://images.unsplash.com/photo-1551538827-9c037cb4f32a?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, recipe: [ing(tonic, 0.5)], createdOn: now),
+      MenuItem(id: 'seed_m20', hotelId: hotelId, name: 'Cold Coffee', description: 'Creamy iced espresso blended with milk', price: 210, category: MenuCategory.drink, imageUrl: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, recipe: [ing(espresso, 0.02), ing(cream, 0.05)], createdOn: now),
       // Alcohol (6)
-      MenuItem(id: 'seed_m21', hotelId: hotelId, name: 'Kingfisher Ultra', description: '330ml chilled lager bottle', price: 260, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
-      MenuItem(id: 'seed_m22', hotelId: hotelId, name: 'Old Fashioned', description: 'Bourbon stirred with bitters and orange peel', price: 540, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
-      MenuItem(id: 'seed_m23', hotelId: hotelId, name: 'Sula Shiraz Red Wine', description: '150ml glass of Indian reserve red wine', price: 480, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
-      MenuItem(id: 'seed_m24', hotelId: hotelId, name: 'Hendrick\'s Gin & Tonic', description: 'Cucumber-infused gin with botanical tonic', price: 620, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
-      MenuItem(id: 'seed_m35', hotelId: hotelId, name: 'Amrut Single Malt', description: '60ml neat or on the rocks Indian single malt', price: 850, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, createdOn: now),
-      MenuItem(id: 'seed_m36', hotelId: hotelId, name: 'Spicy Guava Margarita', description: 'Tequila shaken with pink guava and chilli salt rim', price: 560, category: MenuCategory.alcohol, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, createdOn: now),
+      MenuItem(id: 'seed_m21', hotelId: hotelId, name: 'Kingfisher Ultra', description: '330ml chilled lager bottle', price: 260, category: MenuCategory.alcohol, imageUrl: 'https://images.unsplash.com/photo-1608270586620-248524c67de9?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, recipe: [ing(beer, 1)], createdOn: now),
+      MenuItem(id: 'seed_m22', hotelId: hotelId, name: 'Old Fashioned', description: 'Bourbon stirred with bitters and orange peel', price: 540, category: MenuCategory.alcohol, imageUrl: 'https://images.unsplash.com/photo-1470337458703-46ad1756a187?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, recipe: [ing(tonic, 0.25)], createdOn: now),
+      MenuItem(id: 'seed_m23', hotelId: hotelId, name: 'Sula Shiraz Red Wine', description: '150ml glass of Indian reserve red wine', price: 480, category: MenuCategory.alcohol, imageUrl: 'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, recipe: [ing(wine, 0.2)], createdOn: now),
+      MenuItem(id: 'seed_m24', hotelId: hotelId, name: 'Hendrick\'s Gin & Tonic', description: 'Cucumber-infused gin with botanical tonic', price: 620, category: MenuCategory.alcohol, imageUrl: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, recipe: [ing(tonic, 1)], createdOn: now),
+      MenuItem(id: 'seed_m35', hotelId: hotelId, name: 'Amrut Single Malt', description: '60ml neat or on the rocks Indian single malt', price: 850, category: MenuCategory.alcohol, imageUrl: 'https://images.unsplash.com/photo-1527281400683-1aae777175f8?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 2, recipe: [ing(tonic, 0.25)], createdOn: now),
+      MenuItem(id: 'seed_m36', hotelId: hotelId, name: 'Spicy Guava Margarita', description: 'Tequila shaken with pink guava and chilli salt rim', price: 560, category: MenuCategory.alcohol, imageUrl: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 5, recipe: [ing(tonic, 0.5)], createdOn: now),
       // Extra Starters (3 -> 8 total)
-      MenuItem(id: 'seed_m25', hotelId: hotelId, name: 'Hara Bhara Kebab', description: 'Spinach, peas, and potato patties stuffed with cheese', price: 290, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 14, createdOn: now),
-      MenuItem(id: 'seed_m26', hotelId: hotelId, name: 'Tandoori Prawns', description: 'Jumbo tiger prawns marinated in ajwain and Kashmiri chilli', price: 680, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 20, createdOn: now),
-      MenuItem(id: 'seed_m27', hotelId: hotelId, name: 'Dahi Ke Kebab', description: 'Melt-in-mouth hung curd medallions with cardamom', price: 320, category: MenuCategory.starter, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 15, createdOn: now),
+      MenuItem(id: 'seed_m25', hotelId: hotelId, name: 'Hara Bhara Kebab', description: 'Spinach, peas, and potato patties stuffed with cheese', price: 290, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 14, recipe: [ing(paneer, 0.06), ing(onions, 0.05), ing(oil, 0.04)], createdOn: now),
+      MenuItem(id: 'seed_m26', hotelId: hotelId, name: 'Tandoori Prawns', description: 'Jumbo tiger prawns marinated in ajwain and Kashmiri chilli', price: 680, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 20, recipe: [ing(butter, 0.03), ing(oil, 0.02), ing(onions, 0.05)], createdOn: now),
+      MenuItem(id: 'seed_m27', hotelId: hotelId, name: 'Dahi Ke Kebab', description: 'Melt-in-mouth hung curd medallions with cardamom', price: 320, category: MenuCategory.starter, imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 15, recipe: [ing(paneer, 0.08), ing(cream, 0.03), ing(oil, 0.03)], createdOn: now),
       // Extra Main Course (3 -> 10 total)
-      MenuItem(id: 'seed_m28', hotelId: hotelId, name: 'Palak Paneer', description: 'Fresh spinach puree simmered with malai paneer cubes', price: 370, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 18, createdOn: now),
-      MenuItem(id: 'seed_m29', hotelId: hotelId, name: 'Malai Kofta', description: 'Cottage cheese dumplings in rich cashew saffron gravy', price: 410, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 22, createdOn: now),
-      MenuItem(id: 'seed_m30', hotelId: hotelId, name: 'Goan Fish Curry', description: 'Coastal coconut and kokum tangy fish curry', price: 560, category: MenuCategory.mainCourse, imageUrl: '', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 24, createdOn: now),
+      MenuItem(id: 'seed_m28', hotelId: hotelId, name: 'Palak Paneer', description: 'Fresh spinach puree simmered with malai paneer cubes', price: 370, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1618449840665-9ed506d73a34?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 18, recipe: [ing(paneer, 0.18), ing(tomatoes, 0.08), ing(onions, 0.06), ing(cream, 0.04)], createdOn: now),
+      MenuItem(id: 'seed_m29', hotelId: hotelId, name: 'Malai Kofta', description: 'Cottage cheese dumplings in rich cashew saffron gravy', price: 410, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 22, recipe: [ing(paneer, 0.15), ing(cream, 0.06), ing(butter, 0.03), ing(tomatoes, 0.1)], createdOn: now),
+      MenuItem(id: 'seed_m30', hotelId: hotelId, name: 'Goan Fish Curry', description: 'Coastal coconut and kokum tangy fish curry', price: 560, category: MenuCategory.mainCourse, imageUrl: 'https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.nonVeg, preparationTimeMinutes: 24, recipe: [ing(tomatoes, 0.12), ing(onions, 0.08), ing(oil, 0.04)], createdOn: now),
       // Extra Desserts (2 -> 6 total)
-      MenuItem(id: 'seed_m31', hotelId: hotelId, name: 'Gajar Ka Halwa', description: 'Slow-cooked red carrot pudding with khoya and nuts', price: 210, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 8, createdOn: now),
-      MenuItem(id: 'seed_m32', hotelId: hotelId, name: 'Shahi Tukda', description: 'Crisp saffron bread layered with rabri and pistachios', price: 240, category: MenuCategory.dessert, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, createdOn: now),
+      MenuItem(id: 'seed_m31', hotelId: hotelId, name: 'Gajar Ka Halwa', description: 'Slow-cooked red carrot pudding with khoya and nuts', price: 210, category: MenuCategory.dessert, imageUrl: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 8, recipe: [ing(butter, 0.03), ing(cream, 0.05)], createdOn: now),
+      MenuItem(id: 'seed_m32', hotelId: hotelId, name: 'Shahi Tukda', description: 'Crisp saffron bread layered with rabri and pistachios', price: 240, category: MenuCategory.dessert, imageUrl: 'https://images.unsplash.com/photo-1551024506-0bccd828d307?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 6, recipe: [ing(cream, 0.06), ing(butter, 0.025)], createdOn: now),
       // Extra Drinks (2 -> 6 total)
-      MenuItem(id: 'seed_m33', hotelId: hotelId, name: 'Sweet Mango Lassi', description: 'Thick churned yogurt blended with Alphonso mango', price: 150, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
-      MenuItem(id: 'seed_m34', hotelId: hotelId, name: 'Aam Panna Cooler', description: 'Raw mango cooler with roasted cumin and black salt', price: 130, category: MenuCategory.drink, imageUrl: '', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, createdOn: now),
+      MenuItem(id: 'seed_m33', hotelId: hotelId, name: 'Sweet Mango Lassi', description: 'Thick churned yogurt blended with Alphonso mango', price: 150, category: MenuCategory.drink, imageUrl: 'https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, recipe: [ing(cream, 0.05)], createdOn: now),
+      MenuItem(id: 'seed_m34', hotelId: hotelId, name: 'Aam Panna Cooler', description: 'Raw mango cooler with roasted cumin and black salt', price: 130, category: MenuCategory.drink, imageUrl: 'https://images.unsplash.com/photo-1536935338788-846bb9981813?auto=format&fit=crop&w=600&q=80', dietaryType: DietaryType.veg, preparationTimeMinutes: 4, recipe: [ing(tonic, 0.5)], createdOn: now),
     ];
     await _putAll(_hotelDoc(hotelId).collection('menu_items'), items);
     return items;

@@ -198,16 +198,73 @@ class OrderHistoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ...order.items.map(
-            (item) => Padding(
+          ...order.items.map((item) {
+            final isCancelled = item.kdsStatus == KdsStatus.cancelled;
+            return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(child: Text('${item.quantity}x ${item.name}')),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '${item.quantity}x ${item.name}',
+                                style: TextStyle(
+                                  decoration: isCancelled
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: isCancelled ? Colors.grey : null,
+                                ),
+                              ),
+                            ),
+                            if (isCancelled) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'CANCELLED',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.red,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (isCancelled &&
+                            item.notes != null &&
+                            item.notes!.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              item.notes!,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                   Row(
                     children: [
-                      if (item.discountAmount > 0)
+                      if (!isCancelled && item.discountAmount > 0)
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: Text(
@@ -222,13 +279,18 @@ class OrderHistoryCard extends StatelessWidget {
                       Text(
                         '₹${item.totalPrice.toStringAsFixed(0)}',
                         style: TextStyle(
-                          color: item.discountAmount > 0 ? Colors.green : null,
-                          fontWeight: item.discountAmount > 0
+                          decoration:
+                              isCancelled ? TextDecoration.lineThrough : null,
+                          color: isCancelled
+                              ? Colors.grey
+                              : (item.discountAmount > 0 ? Colors.green : null),
+                          fontWeight: !isCancelled && item.discountAmount > 0
                               ? FontWeight.bold
                               : null,
                         ),
                       ),
-                      if (order.status != OrderStatus.cancelled &&
+                      if (!isCancelled &&
+                          order.status != OrderStatus.cancelled &&
                           order.paymentStatus == PaymentStatus.pending)
                         IconButton(
                           icon: const Icon(
@@ -243,8 +305,8 @@ class OrderHistoryCard extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-          ),
+            );
+          }),
           const Divider(),
           if (order.status != OrderStatus.cancelled &&
               (order.paymentStatus == PaymentStatus.billed ||

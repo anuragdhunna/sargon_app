@@ -243,4 +243,118 @@ void main() {
 
     await cubit.close();
   });
+
+  test('modifyOrderItemNotes preserves existing note and writes ITEM_MODIFIED audit log', () async {
+    final cubit = OrderCubit(
+      databaseService: mockDatabase,
+      offerRepository: mockOfferRepo,
+      stockManagerService: mockStockManager,
+    );
+
+    final order = Order(
+      id: 'order_mod',
+      hotelId: 'hotel_1',
+      tableId: 'table_1',
+      tableNumber: 'T1',
+      status: OrderStatus.cooking,
+      items: const [
+        OrderItem(
+          id: 'item_mod',
+          menuItemId: 'm1',
+          name: 'Dal Makhani',
+          price: 220,
+          quantity: 1,
+          kdsStatus: KdsStatus.preparing,
+          notes: 'Less oil',
+        ),
+      ],
+    );
+
+    cubit.emit(OrderLoaded([order]));
+
+    await cubit.modifyOrderItemNotes(
+      orderId: 'order_mod',
+      itemId: 'item_mod',
+      newNotes: 'No cream',
+      performedBy: 'user_1',
+    );
+
+    final saved =
+        verify(() => mockDatabase.saveOrder(captureAny())).captured.single
+            as Order;
+    expect(
+      saved.items.single.notes,
+      equals('Less oil | [MODIFIED: No cream]'),
+    );
+
+    final auditLog =
+        verify(() => mockDatabase.saveAuditLog(captureAny())).captured.single
+            as AuditLog;
+    expect(auditLog.action, equals(AuditAction.update));
+    expect(auditLog.newData?['action'], equals('ITEM_MODIFIED'));
+    expect(auditLog.previousData?['notes'], equals('Less oil'));
+
+    await cubit.close();
+  });
+
+  test('remakeOrderItem tags original, appends free fired replacement, and writes ITEM_REMAKE audit log', () async {
+    final cubit = OrderCubit(
+      databaseService: mockDatabase,
+      offerRepository: mockOfferRepo,
+      stockManagerService: mockStockManager,
+    );
+
+    final order = Order(
+      id: 'order_remake',
+      hotelId: 'hotel_1',
+      tableId: 'table_1',
+      tableNumber: 'T1',
+      status: OrderStatus.ready,
+      items: const [
+        OrderItem(
+          id: 'item_orig',
+          menuItemId: 'm1',
+          name: 'Garlic Naan',
+          price: 80,
+          quantity: 2,
+          kdsStatus: KdsStatus.ready,
+          notes: 'Extra butter',
+        ),
+      ],
+    );
+
+    cubit.emit(OrderLoaded([order]));
+
+    await cubit.remakeOrderItem(
+      orderId: 'order_remake',
+      itemId: 'item_orig',
+      reason: 'Served cold',
+      performedBy: 'user_1',
+    );
+
+    final saved =
+        verify(() => mockDatabase.saveOrder(captureAny())).captured.single
+            as Order;
+    expect(saved.items, hasLength(2));
+    expect(
+      saved.items[0].notes,
+      equals('Extra butter | [REMAKE_REQ: Served cold]'),
+    );
+    final remake = saved.items[1];
+    expect(remake.price, equals(0));
+    expect(remake.isComplimentary, isTrue);
+    expect(remake.kdsStatus, equals(KdsStatus.fired));
+    expect(remake.quantity, equals(2));
+    expect(saved.status, equals(OrderStatus.cooking));
+
+    final auditLog =
+        verify(() => mockDatabase.saveAuditLog(captureAny())).captured.single
+            as AuditLog;
+    expect(auditLog.action, equals(AuditAction.update));
+    expect(auditLog.newData?['action'], equals('ITEM_REMAKE'));
+    expect(auditLog.newData?['originalItemId'], equals('item_orig'));
+    expect(auditLog.newData?['remakeItemId'], equals(remake.id));
+
+    await cubit.close();
+  });
 }

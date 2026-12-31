@@ -1,12 +1,22 @@
+import 'dart:typed_data';
+
+import 'package:hotel_manager/core/services/storage/image_storage_service.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/presentation/widgets/delivery_details_widget.dart';
-import 'package:hotel_manager/features/inventory/goods_receipt/presentation/widgets/image_capture_card_widget.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/presentation/widgets/receiving_inputs.dart';
 import 'package:hotel_manager/features/inventory/goods_receipt/presentation/widgets/receiving_item_card_widget.dart';
 import 'package:hotel_manager/features/inventory/purchase_orders/presentation/widgets/po_selection_widget.dart';
 import 'package:hotel_manager/features/inventory/vendors/presentation/widgets/vendor_info_widget.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../inventory_index.dart';
+
+class _CapturedImage {
+  final String name;
+  final Uint8List bytes;
+
+  const _CapturedImage({required this.name, required this.bytes});
+}
 
 /// Screen for receiving goods from vendors
 ///
@@ -28,10 +38,13 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
   final _vendorNameController = TextEditingController();
   final _notesController = TextEditingController();
 
+  final ImagePicker _picker = ImagePicker();
+  final ImageStorageService _storageService = ImageStorageService();
+
   PurchaseOrder? _selectedPO;
   List<ReceivingItemInput> _receivingItems = [];
-  String? _billImagePath;
-  final List<String> _goodsImages = [];
+  _CapturedImage? _billImage;
+  final List<_CapturedImage> _goodsImages = [];
   bool _isSubmitting = false;
 
   @override
@@ -84,22 +97,83 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
     super.dispose();
   }
 
-  /// Capture image for proof of delivery
-  void _captureImage(bool isBill) {
-    /// Mock image capture - in production, use image_picker package
-    setState(() {
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      if (isBill) {
-        _billImagePath = '/mock/images/bill_$timestamp.jpg';
-      } else {
-        _goodsImages.add(
-          '/mock/images/goods_${_goodsImages.length}_$timestamp.jpg',
-        );
-      }
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${isBill ? 'Bill' : 'Goods'} image captured')),
+  /// Capture image from camera (or gallery) and read bytes for web-safe preview
+  Future<void> _captureImage(
+    bool isBill, {
+    ImageSource source = ImageSource.camera,
+  }) async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 75,
+      );
+      if (picked == null || !mounted) return;
+
+      final Uint8List bytes = await picked.readAsBytes();
+      if (!mounted) return;
+
+      final String fileName = picked.name.isNotEmpty
+          ? picked.name
+          : '${isBill ? 'bill' : 'goods'}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final image = _CapturedImage(name: fileName, bytes: bytes);
+
+      setState(() {
+        if (isBill) {
+          _billImage = image;
+        } else {
+          _goodsImages.add(image);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${isBill ? 'Bill' : 'Goods'} image captured')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not capture image: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  /// Show Camera / Gallery selector sheet
+  void _showImageSourceSheet(bool isBill) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Take Photo'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _captureImage(isBill, source: ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _captureImage(isBill, source: ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  /// Uploads captured bytes to Firebase Storage; falls back to filename if upload fails
+  Future<String> _uploadOrName(_CapturedImage image, String folder) async {
+    try {
+      return await _storageService.uploadBytes(image.bytes, folder);
+    } catch (_) {
+      return image.name;
+    }
   }
 
   /// Submit the goods receipt note
@@ -176,6 +250,14 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
       _isSubmitting = true;
     });
 
+    final String? billImageUrl = _billImage != null
+        ? await _uploadOrName(_billImage!, 'grn/bills')
+        : null;
+    final String? goodsImageUrl = _goodsImages.isNotEmpty
+        ? await _uploadOrName(_goodsImages.first, 'grn/goods')
+        : null;
+    if (!mounted) return;
+
     /// Create GRN
     await context.read<GoodsReceiptCubit>().createGoodsReceipt(
       purchaseOrderId: _selectedPO?.id,
@@ -190,8 +272,8 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
       deliveryPersonPhone: _deliveryPersonPhoneController.text.isNotEmpty
           ? _deliveryPersonPhoneController.text
           : null,
-      billImagePath: _billImagePath,
-      goodsImagePath: _goodsImages.isNotEmpty ? _goodsImages.first : null,
+      billImagePath: billImageUrl,
+      goodsImagePath: goodsImageUrl,
       invoiceNumber: _invoiceNumberController.text.isNotEmpty
           ? _invoiceNumberController.text
           : null,
@@ -305,22 +387,30 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
 
                 const SizedBox(height: 24),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: ImageCaptureCardWidget(
+                      child: _CaptureCard(
                         label: 'Bill/Invoice Image',
-                        imagePath: _billImagePath,
+                        images: _billImage != null ? [_billImage!] : const [],
                         onCapture: () => _captureImage(true),
+                        onLongPress: () => _showImageSourceSheet(true),
+                        onPickGallery: () =>
+                            _captureImage(true, source: ImageSource.gallery),
+                        onRemove: (_) => setState(() => _billImage = null),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: ImageCaptureCardWidget(
+                      child: _CaptureCard(
                         label: 'Goods Images (${_goodsImages.length})',
-                        imagePath: _goodsImages.isNotEmpty
-                            ? _goodsImages.last
-                            : null,
+                        images: _goodsImages,
                         onCapture: () => _captureImage(false),
+                        onLongPress: () => _showImageSourceSheet(false),
+                        onPickGallery: () =>
+                            _captureImage(false, source: ImageSource.gallery),
+                        onRemove: (index) =>
+                            setState(() => _goodsImages.removeAt(index)),
                       ),
                     ),
                   ],
@@ -379,6 +469,121 @@ class _GoodsReceivingScreenState extends State<GoodsReceivingScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CaptureCard extends StatelessWidget {
+  final String label;
+  final List<_CapturedImage> images;
+  final VoidCallback onCapture;
+  final VoidCallback onLongPress;
+  final VoidCallback onPickGallery;
+  final ValueChanged<int> onRemove;
+
+  const _CaptureCard({
+    required this.label,
+    required this.images,
+    required this.onCapture,
+    required this.onLongPress,
+    required this.onPickGallery,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            style: AppDesign.labelLarge.copyWith(fontWeight: FontWeight.w500),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppDesign.space3),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: OutlinedButton.icon(
+                  onPressed: onCapture,
+                  onLongPress: onLongPress,
+                  icon: Icon(
+                    Icons.camera_alt,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  label: const Text('Capture'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colorScheme.primary,
+                    side: BorderSide(
+                      color: colorScheme.primary.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDesign.space3,
+                      vertical: AppDesign.space2,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onPickGallery,
+                tooltip: 'Choose from gallery',
+                icon: Icon(
+                  Icons.photo_library_outlined,
+                  size: 18,
+                  color: colorScheme.primary,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          if (images.isNotEmpty) ...[
+            const SizedBox(height: AppDesign.space2),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: List.generate(images.length, (int i) {
+                return Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.memory(
+                        images[i].bytes,
+                        width: 56,
+                        height: 56,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: GestureDetector(
+                        onTap: () => onRemove(i),
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            size: 12,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }),
+            ),
+          ],
+        ],
       ),
     );
   }

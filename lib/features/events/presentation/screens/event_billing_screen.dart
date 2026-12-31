@@ -5,6 +5,8 @@ import '../../../../component/buttons/premium_button.dart';
 import '../../../../component/cards/app_card.dart';
 import '../../../../core/models/event_models.dart';
 import '../../../../core/models/billing_models.dart';
+import '../../../../core/models/payment_models.dart';
+import '../../../../core/services/database_service.dart';
 import '../../logic/event_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -83,7 +85,15 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
                 PremiumButton.primary(
                   label: 'Finalize & Generate Receipt',
                   isFullWidth: true,
-                  onPressed: () => _finalizeBilling(context, grandTotal),
+                  onPressed: () => _finalizeBilling(
+                    context,
+                    subtotal: subtotal,
+                    serviceCharge: serviceCharge,
+                    taxableAmount: taxableAmount,
+                    taxAmount: taxAmount,
+                    grandTotal: grandTotal,
+                    selectedTaxRule: selectedTaxRule,
+                  ),
                 ),
               ],
             ),
@@ -282,10 +292,22 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
   }
 
   Future<void> _finalizeBilling(
-    BuildContext context,
-    double totalAmount,
-  ) async {
+    BuildContext context, {
+    required double subtotal,
+    required double serviceCharge,
+    required double taxableAmount,
+    required double taxAmount,
+    required double grandTotal,
+    required TaxRule? selectedTaxRule,
+  }) async {
     final cubit = context.read<EventCubit>();
+    DatabaseService? db;
+    try {
+      db = context.read<DatabaseService>();
+    } catch (e) {
+      debugPrint('[EventBilling] DatabaseService not in context: $e');
+    }
+    final hotelId = context.hotelId;
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
 
@@ -294,10 +316,69 @@ class _EventBillingScreenState extends State<EventBillingScreen> {
       await cubit.saveEventAdvancePayment(widget.event.id, _advancePaid);
     }
 
-    // 2. Update status to billed
+    // 2. Persist a Bill record so event revenue appears in Firestore bills & reports
+    if (db != null) {
+      try {
+        final now = DateTime.now();
+        final cgst =
+            taxableAmount * ((selectedTaxRule?.cgstPercent ?? 0) / 100);
+        final sgst =
+            taxableAmount * ((selectedTaxRule?.sgstPercent ?? 0) / 100);
+        final igst =
+            taxableAmount * ((selectedTaxRule?.igstPercent ?? 0) / 100);
+
+        final paymentStatus = (_advancePaid >= grandTotal && grandTotal > 0)
+            ? PaymentStatus.paid
+            : (_advancePaid > 0
+                  ? PaymentStatus.partiallyPaid
+                  : PaymentStatus.billed);
+
+        final bill = Bill(
+          id: 'event_${widget.event.id}',
+          hotelId: hotelId,
+          tableId: 'event_${widget.event.id}',
+          orderIds: [widget.event.id],
+          subTotal: subtotal,
+          taxRuleId: selectedTaxRule?.id ?? 'none',
+          taxSummary: BillTaxSummary(
+            subTotal: subtotal,
+            serviceChargeAmount: serviceCharge,
+            taxableAmount: taxableAmount,
+            cgstAmount: cgst,
+            sgstAmount: sgst,
+            igstAmount: igst,
+            totalDiscountAmount: 0.0,
+            totalTax: taxAmount,
+            grandTotal: grandTotal,
+          ),
+          paymentStatus: paymentStatus,
+          payments: _advancePaid > 0
+              ? [
+                  BillPayment(
+                    id: 'event_adv_${widget.event.id}',
+                    amount: _advancePaid,
+                    method: PaymentMethod.other,
+                    timestamp: now,
+                    reference: 'Event advance payment',
+                  ),
+                ]
+              : const [],
+          openedAt: widget.event.date,
+          closedAt: paymentStatus == PaymentStatus.paid ? now : null,
+          serviceChargeApplied: serviceCharge > 0,
+          createdOn: now,
+        );
+
+        await db.saveBill(bill);
+      } catch (e) {
+        debugPrint('[EventBilling] Failed to persist bill record: $e');
+      }
+    }
+
+    // 3. Update status to billed
     await cubit.updateStatus(widget.event.id, EventStatus.billed);
 
-    // 3. Navigate back
+    // 4. Navigate back
     if (!mounted) return;
     messenger.showSnackBar(
       const SnackBar(content: Text('Bill generated and event finalized.')),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/core/localization/app_language_cubit.dart';
+import 'package:hotel_manager/core/localization/app_strings.dart';
 import 'package:hotel_manager/core/models/inventory_models.dart';
 import 'package:hotel_manager/core/models/user_model.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
@@ -42,17 +44,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
     final authState = context.watch<AuthCubit>().state;
     final bool isReadOnly =
         authState is AuthVerified && authState.role == UserRole.housekeeping;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventory Management'),
+        title: Text(AppStrings.t(lang, 'inventoryTitle')),
         actions: [
           IconButtonWithLabel(
             icon: Icons.receipt_long,
-            label: 'Orders',
+            label: AppStrings.t(lang, 'orders'),
             onPressed: () {
               Navigator.push(
                 context,
@@ -69,7 +72,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
           if (!isReadOnly) ...[
             IconButtonWithLabel(
               icon: Icons.inventory_2,
-              label: 'Receive',
+              label: AppStrings.t(lang, 'receive'),
               onPressed: () {
                 Navigator.push(
                   context,
@@ -85,7 +88,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
             const SizedBox(width: AppDesign.space2),
             IconButtonWithLabel(
               icon: Icons.add,
-              label: 'Add',
+              label: AppStrings.t(lang, 'add'),
               onPressed: () {
                 showDialog(
                   context: context,
@@ -100,7 +103,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ],
           IconButtonWithLabel(
             icon: Icons.local_shipping,
-            label: 'GRN',
+            label: AppStrings.t(lang, 'grn'),
             onPressed: () {
               Navigator.push(
                 context,
@@ -123,7 +126,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               icon: Icons.error_outline,
               title: 'Failed to Load Inventory',
               message: state.message,
-              actionLabel: 'Retry',
+              actionLabel: AppStrings.t(lang, 'retry'),
               onAction: () {
                 final auth = context.read<AuthCubit>().state;
                 if (auth is AuthVerified) {
@@ -154,20 +157,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
           }).toList();
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(AppDesign.space4),
+            padding: const EdgeInsets.fromLTRB(
+              AppDesign.space4,
+              AppDesign.space4,
+              AppDesign.space4,
+              88,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 /// Search Bar
                 PremiumSearchBar(
-                  hintText: 'Search inventory...',
+                  hintText: AppStrings.t(lang, 'searchInventory'),
                   onSearch: (query) {
                     setState(() {
                       _searchQuery = query;
                     });
                   },
                   showFilter: true,
-                  onFilterTap: () => _showFilterDialog(context),
+                  onFilterTap: () => _showFilterDialog(context, lang),
                 ),
                 const SizedBox(height: AppDesign.space6),
 
@@ -175,7 +183,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 if (lowStockItems.isNotEmpty) ...[
                   SectionHeader(
                     icon: Icons.warning,
-                    title: 'Low Stock Alerts',
+                    title: AppStrings.t(lang, 'lowStockAlerts'),
                     subtitle: '${lowStockItems.length} items need reordering',
                     iconColor: AppDesign.error,
                     action: isReadOnly
@@ -190,11 +198,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               );
                             },
                             icon: const Icon(Icons.shopping_cart, size: 18),
-                            label: const Text('Reorder All'),
+                            label: Text(AppStrings.t(lang, 'reorderAll')),
                             style: FilledButton.styleFrom(
                               backgroundColor: AppDesign.error,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: AppDesign.space4,
+                                horizontal: AppDesign.space3,
                                 vertical: AppDesign.space2,
                               ),
                             ),
@@ -202,7 +210,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ),
                   const SizedBox(height: AppDesign.space4),
                   SizedBox(
-                    height: 200,
+                    height: 212,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: lowStockItems.length,
@@ -213,6 +221,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           context,
                           lowStockItems[index],
                           isReadOnly: isReadOnly,
+                          lang: lang,
                         );
                       },
                     ),
@@ -223,7 +232,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 /// All Items Section
                 SectionHeader(
                   icon: Icons.inventory_2,
-                  title: 'All Items',
+                  title: AppStrings.t(lang, 'allItems'),
                   subtitle: '${filteredItems.length} items',
                   action: _selectedCategory != null
                       ? TextButton.icon(
@@ -233,7 +242,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             });
                           },
                           icon: const Icon(Icons.clear, size: 16),
-                          label: const Text('Clear Filter'),
+                          label: Text(AppStrings.t(lang, 'clearFilters')),
                         )
                       : null,
                 ),
@@ -242,9 +251,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 if (filteredItems.isEmpty)
                   EmptyState(
                     icon: Icons.search_off,
-                    title: 'No Items Found',
-                    message: 'Try adjusting your search or filters',
-                    actionLabel: 'Clear Filters',
+                    title: AppStrings.t(lang, 'noItemsFound'),
+                    message: AppStrings.t(lang, 'adjustSearchOrFilters'),
+                    actionLabel: AppStrings.t(lang, 'clearFilters'),
                     onAction: () {
                       setState(() {
                         _searchQuery = '';
@@ -275,6 +284,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     BuildContext context,
     InventoryItem item, {
     required bool isReadOnly,
+    required AppLanguage lang,
   }) {
     return PremiumInfoCard(
       onTap: isReadOnly
@@ -334,7 +344,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               style: AppDesign.labelSmall.copyWith(color: AppDesign.neutral500),
             ),
             if (!isReadOnly) ...[
-              const SizedBox(height: AppDesign.space3),
+              const SizedBox(height: AppDesign.space2),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -346,9 +356,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     );
                   },
                   icon: const Icon(Icons.shopping_cart, size: 16),
-                  label: const Text('Reorder'),
+                  label: Text(AppStrings.t(lang, 'reorder')),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppDesign.error,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppDesign.space3,
                       vertical: AppDesign.space2,
@@ -426,7 +437,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
-  void _showFilterDialog(BuildContext context) {
+  void _showFilterDialog(BuildContext context, AppLanguage lang) {
     showModalBottomSheet(
       context: context,
       builder: (context) => Container(
@@ -442,7 +453,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               runSpacing: AppDesign.space2,
               children: [
                 FilterChip(
-                  label: const Text('All'),
+                  label: Text(AppStrings.t(lang, 'all')),
                   selected: _selectedCategory == null,
                   onSelected: (selected) {
                     setState(() {

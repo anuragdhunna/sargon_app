@@ -86,7 +86,7 @@ void main() {
       expect(RoleGuard.canAccess(UserRole.waiter, BillingScreen.routeName), isTrue);
       expect(RoleGuard.canAccess(UserRole.waiter, KitchenScreen.routeName), isFalse);
       expect(RoleGuard.canAccess(UserRole.frontDesk, RoomsScreen.routeName), isTrue);
-      expect(RoleGuard.canAccess(UserRole.frontDesk, DashboardScreen.routeName), isTrue);
+      expect(RoleGuard.canAccess(UserRole.frontDesk, DashboardScreen.routeName), isFalse);
       expect(RoleGuard.canAccess(UserRole.frontDesk, '/events'), isTrue);
       expect(RoleGuard.canAccess(UserRole.frontDesk, '/folio/bk_1'), isTrue);
       expect(RoleGuard.canAccess(UserRole.chef, KitchenScreen.routeName), isTrue);

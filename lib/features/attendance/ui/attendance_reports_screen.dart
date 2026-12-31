@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/core/auth/role_guard.dart';
 import 'package:hotel_manager/features/attendance/data/attendance_repository.dart';
 import 'package:hotel_manager/features/attendance/logic/attendance_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:intl/intl.dart';
 
 class AttendanceReportsScreen extends StatelessWidget {
@@ -11,11 +14,48 @@ class AttendanceReportsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    final hasAccess =
+        authState is AuthVerified &&
+        RoleGuard.canAccess(authState.role, routeName);
+
+    if (!hasAccess) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Attendance Reports'),
+        ),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.lock_outline, size: 48, color: Colors.red),
+                  SizedBox(height: 12),
+                  Text(
+                    'Access restricted',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'You do not have permission to view attendance reports.',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Attendance Report'),
+        title: const Text('Attendance Reports'),
       ),
-      body: BlocBuilder<AttendanceCubit, AttendanceState>(
+      body: SafeArea(
+        child: BlocBuilder<AttendanceCubit, AttendanceState>(
         builder: (context, state) {
           if (state is! AttendanceLoaded) {
             return const Center(child: CircularProgressIndicator());
@@ -86,6 +126,7 @@ class AttendanceReportsScreen extends StatelessWidget {
             ),
           );
         },
+      ),
       ),
     );
   }

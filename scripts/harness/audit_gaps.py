@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[2]
 NULL_DYNAMIC_RE = re.compile(r"\bnull\s+as\s+dynamic\b")
 EMPTY_ON_PRESSED_RE = re.compile(r"\bonPressed\s*:\s*\(\s*\)\s*\{\s*\}")
 HARDCODED_TENANT_RE = re.compile(r"""['"](default|persona_hotel)['"]""")
+IMAGE_FILE_RE = re.compile(r"\bImage\.file\s*\(")
+MOCK_IMAGES_RE = re.compile(r"/mock/images/")
+CREATED_BY_INTERP_RE = re.compile(r"""['"]Created by \$""")
+RECIPE_GUARD_RE = re.compile(r"recipe\.is(Not)?Empty")
 AWAIT_RE = re.compile(r"\bawait\b")
 CONTEXT_USE_RE = re.compile(r"\b(Navigator|ScaffoldMessenger|showDialog|showModalBottomSheet|context\.read|context\.watch|context\.go|context\.push|Theme\.of|MediaQuery\.of)\b")
 MOUNTED_RE = re.compile(r"\b(context\.mounted|mounted)\b")
@@ -110,6 +114,10 @@ def main() -> int:
     null_dyn: list[str] = []
     empty_press: list[str] = []
     hardcoded: list[str] = []
+    image_file: list[str] = []
+    mock_images: list[str] = []
+    created_by_interp: list[str] = []
+    recipe_guard_notes: list[str] = []
     ctx_async: list[str] = []
 
     for path in targets:
@@ -123,14 +131,24 @@ def main() -> int:
             over_400.append((rp, n))
 
         for idx, line in enumerate(lines, start=1):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
             if NULL_DYNAMIC_RE.search(line):
                 null_dyn.append(f"{rp}:{idx}")
             if EMPTY_ON_PRESSED_RE.search(line):
                 empty_press.append(f"{rp}:{idx}")
             if not is_seed_or_model(rp) and HARDCODED_TENANT_RE.search(line):
-                stripped = line.strip()
-                if not stripped.startswith("//"):
-                    hardcoded.append(f"{rp}:{idx} ({stripped[:60]})")
+                hardcoded.append(f"{rp}:{idx} ({stripped[:60]})")
+            if IMAGE_FILE_RE.search(line):
+                image_file.append(f"{rp}:{idx}")
+            if MOCK_IMAGES_RE.search(line):
+                mock_images.append(f"{rp}:{idx}")
+            if CREATED_BY_INTERP_RE.search(line):
+                created_by_interp.append(f"{rp}:{idx} ({stripped[:60]})")
+
+        if rp.endswith("menu_form_screen.dart") and not RECIPE_GUARD_RE.search(text):
+            recipe_guard_notes.append(f"{rp}: missing recipe.isEmpty/recipe.isNotEmpty guard")
 
         if rp.startswith("lib/"):
             for ln in find_context_after_await_heuristic(lines):
@@ -141,6 +159,7 @@ def main() -> int:
     print(f"    >500 lines: {len(over_500)} | 401-500 lines: {len(over_400)}")
     print(f"    null as dynamic: {len(null_dyn)} | empty onPressed: {len(empty_press)}")
     print(f"    hardcoded 'default'/'persona_hotel': {len(hardcoded)}")
+    print(f"    Image.file(: {len(image_file)} | /mock/images/: {len(mock_images)} | 'Created by $': {len(created_by_interp)}")
     print(f"    BuildContext-after-await (heuristic): {len(ctx_async)}")
 
     if over_500:
@@ -159,6 +178,22 @@ def main() -> int:
         print("  [hardcoded tenant]")
         for hit in hardcoded[:10]:
             print(f"    {hit}")
+    if image_file:
+        print("  [Image.file( — crashes on Flutter Web]")
+        for hit in image_file[:10]:
+            print(f"    {hit}")
+    if mock_images:
+        print("  [/mock/images/]")
+        for hit in mock_images[:10]:
+            print(f"    {hit}")
+    if created_by_interp:
+        print("  ['Created by $' nullable interpolation risk]")
+        for hit in created_by_interp[:10]:
+            print(f"    {hit}")
+    if recipe_guard_notes:
+        print("  [empty recipe check note]")
+        for note in recipe_guard_notes:
+            print(f"    {note}")
     if ctx_async:
         print("  [context after await heuristic]")
         for hit in ctx_async[:10]:

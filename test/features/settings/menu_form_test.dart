@@ -100,7 +100,14 @@ void main() {
     testWidgets('Saving without ingredients should show error snackbar', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(createWidgetUnderTest(onSave: (_) async {}));
+      var saveCalled = false;
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          onSave: (_) async {
+            saveCalled = true;
+          },
+        ),
+      );
 
       // Fill in required fields
       // Item Name
@@ -125,9 +132,19 @@ void main() {
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
+      expect(saveCalled, isFalse);
       expect(
-        find.text('Please add at least one ingredient to the recipe.'),
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text(
+            'Please add at least 1 ingredient to track inventory',
+          ),
+        ),
         findsOneWidget,
+      );
+      expect(
+        find.text('Please add at least 1 ingredient to track inventory'),
+        findsNWidgets(2),
       );
     });
   });

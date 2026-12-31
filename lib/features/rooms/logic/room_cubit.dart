@@ -315,7 +315,17 @@ class RoomCubit extends Cubit<RoomState> {
     required String userId,
     required String userName,
     required String userRole,
+    double unpaidFolioBalance = 0,
+    bool managerOverride = false,
   }) async {
+    if (unpaidFolioBalance > 0 && !managerOverride) {
+      emit(
+        RoomError(
+          'Unsettled folio balance: ₹${unpaidFolioBalance.toStringAsFixed(2)}',
+        ),
+      );
+      return;
+    }
     try {
       final booking = await _repository.getBookingById(hotelId, bookingId);
       if (booking != null) {

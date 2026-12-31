@@ -120,17 +120,39 @@ class Hotel extends BaseEntity {
       website: json['website'] as String?,
       logoUrl: json['logoUrl'] as String?,
       taxId: json['taxId'] as String?,
-      ownerIds: List<String>.from(json['ownerIds'] ?? []),
+      ownerIds: _parseStringList(json['ownerIds']),
       status: json['status'] as String? ?? 'active',
       isChannelManagerEnabled:
           json['isChannelManagerEnabled'] as bool? ?? false,
-      settings: json['settings'] as Map<String, dynamic>?,
-      enabledFeatures: List<String>.from(json['enabledFeatures'] ?? []),
+      settings: json['settings'] is Map
+          ? Map<String, dynamic>.from(json['settings'] as Map)
+          : null,
+      enabledFeatures: _parseEnabledFeatures(json['enabledFeatures']),
       createdBy: json['createdBy'] as String?,
       createdOn: BaseEntity.parseDateTime(json['createdOn']),
       updatedBy: json['updatedBy'] as String?,
       updatedOn: BaseEntity.parseDateTime(json['updatedOn']),
-      isDeleted: json['isDeleted'] ?? false,
+      isDeleted: json['isDeleted'] as bool? ?? false,
     );
+  }
+
+  static List<String> _parseStringList(dynamic raw) {
+    if (raw is List) {
+      return raw.whereType<String>().toList();
+    }
+    return const [];
+  }
+
+  static List<String> _parseEnabledFeatures(dynamic raw) {
+    if (raw is List) {
+      return raw.whereType<String>().toList();
+    }
+    if (raw is Map) {
+      return raw.entries
+          .where((e) => e.value == true)
+          .map((e) => e.key.toString())
+          .toList();
+    }
+    return const [];
   }
 }

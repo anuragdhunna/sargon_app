@@ -267,6 +267,11 @@ class OrderCubit extends Cubit<OrderState> {
     List<OrderItem> updatedItems,
     OrderStatus fallback,
   ) {
+    final allCancelled =
+        updatedItems.isNotEmpty &&
+        updatedItems.every((i) => i.kdsStatus == KdsStatus.cancelled);
+    if (allCancelled) return OrderStatus.cancelled;
+
     final allServed = updatedItems.every(
       (i) =>
           i.kdsStatus == KdsStatus.served || i.kdsStatus == KdsStatus.cancelled,
@@ -372,40 +377,102 @@ class OrderCubit extends Cubit<OrderState> {
     }
   }
 
-  /// Remove a specific item from an order
-  Future<void> removeItemFromOrder(String orderId, String itemId) async {
+  /// Safely cancel/remove an item from an order without deleting the order
+  /// or losing audit trail. Preserves original item/price/quantity and appends
+  /// the removal reason to item notes.
+  Future<void> removeItemFromOrder(
+    String orderId,
+    String itemId, {
+    String reason = 'Removed by staff',
+    String performedBy = 'staff',
+  }) async {
     final currentState = state;
     if (currentState is! OrderLoaded) return;
 
-    final order = currentState.orders.firstWhere((o) => o.id == orderId);
+    final orderIndex = currentState.orders.indexWhere((o) => o.id == orderId);
+    if (orderIndex == -1) return;
+    final order = currentState.orders[orderIndex];
 
-    // Revert stock only if the item was actually fired/deducted
-    try {
-      final removedItem = order.items.firstWhere((item) => item.id == itemId);
-      if (removedItem.kdsStatus != KdsStatus.pending &&
-          removedItem.kdsStatus != KdsStatus.cancelled) {
-        await _stockManagerService.revertStockForItems(order.hotelId, [
-          removedItem,
-        ]);
+    final itemIndex = order.items.indexWhere((i) => i.id == itemId);
+    if (itemIndex == -1) return;
+    final targetItem = order.items[itemIndex];
+    if (targetItem.kdsStatus == KdsStatus.cancelled) return;
+
+    final cleanReason = reason.trim().isEmpty
+        ? 'Removed by staff'
+        : reason.trim();
+    final tag = '[REMOVED: $cleanReason]';
+    final updatedNotes =
+        (targetItem.notes == null || targetItem.notes!.trim().isEmpty)
+        ? tag
+        : '${targetItem.notes!.trim()} $tag';
+
+    final updatedItems = order.items.map((item) {
+      if (item.id == itemId) {
+        return item.copyWith(
+          kdsStatus: KdsStatus.cancelled,
+          notes: Optional(updatedNotes),
+        );
       }
-    } catch (_) {
-      // Item might not exist or be found, ignore
-    }
+      return item;
+    }).toList();
 
-    // Remove the item from the list
-    final updatedItems = order.items
-        .where((item) => item.id != itemId)
-        .toList();
+    final newOrderStatus = _deriveOrderStatus(updatedItems, order.status);
 
-    // If no items left, cancel the order
-    if (updatedItems.isEmpty) {
-      await cancelOrder(orderId);
-      return;
-    }
-
-    // Otherwise save the order with updated items
     await _databaseService.saveOrder(
-      order.copyWith(items: updatedItems, updatedAt: DateTime.now()),
+      order.copyWith(
+        items: updatedItems,
+        status: newOrderStatus,
+        updatedAt: DateTime.now(),
+      ),
+    );
+
+    // Revert stock only for previously deducted/fired items (not cooked/served)
+    if (targetItem.kdsStatus == KdsStatus.fired) {
+      await _stockManagerService.revertStockForItems(order.hotelId, [
+        targetItem,
+      ]);
+    }
+
+    // If order became cancelled, free table only if no other active orders remain
+    if (newOrderStatus == OrderStatus.cancelled) {
+      final remainingOrders = currentState.orders
+          .where(
+            (o) =>
+                o.tableId == order.tableId &&
+                o.id != orderId &&
+                o.status != OrderStatus.cancelled &&
+                o.status != OrderStatus.served,
+          )
+          .toList();
+      if (remainingOrders.isEmpty) {
+        await _databaseService.updateTableStatus(
+          order.hotelId,
+          order.tableId,
+          TableStatus.available,
+        );
+      }
+    }
+
+    await AuditService().log(
+      hotelId: order.hotelId,
+      performedBy: performedBy,
+      action: AuditAction.update,
+      entity: 'order',
+      entityId: orderId,
+      description:
+          'Removed item "${targetItem.name}" (x${targetItem.quantity}) on order $orderId: $cleanReason',
+      metadata: {
+        'action': 'ITEM_REMOVED',
+        'orderId': orderId,
+        'itemId': itemId,
+        'itemName': targetItem.name,
+        'quantity': targetItem.quantity,
+        'price': targetItem.price,
+        'previousKdsStatus': targetItem.kdsStatus.name,
+        'reason': cleanReason,
+        'orderCancelled': newOrderStatus == OrderStatus.cancelled,
+      },
     );
   }
 

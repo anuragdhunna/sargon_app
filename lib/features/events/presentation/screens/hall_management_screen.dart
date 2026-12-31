@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../theme/app_design.dart';
@@ -5,6 +6,7 @@ import '../../../../component/buttons/premium_button.dart';
 import '../../../../component/cards/app_card.dart';
 import '../../../../component/inputs/app_text_field.dart';
 import '../../../../core/models/event_models.dart';
+import '../../../../core/services/database_service.dart';
 import 'package:hotel_manager/core/utils/build_context_ext.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
@@ -19,11 +21,24 @@ class HallManagementScreen extends StatefulWidget {
   State<HallManagementScreen> createState() => _HallManagementScreenState();
 }
 
+const bool _kEnableSeed =
+    kDebugMode || bool.fromEnvironment('ENABLE_SEED', defaultValue: false);
+
 class _HallManagementScreenState extends State<HallManagementScreen> {
+  bool _isSeeding = false;
+
   @override
   void initState() {
     super.initState();
     _initStreams();
+  }
+
+  String _activeHotelId(BuildContext context) {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthVerified) {
+      return authState.hotelId.trim();
+    }
+    return '';
   }
 
   void _initStreams() {
@@ -34,6 +49,47 @@ class _HallManagementScreenState extends State<HallManagementScreen> {
     }
     eventCubit.streamHalls();
     eventCubit.streamHallFeatures();
+  }
+
+  Future<void> _loadSampleData() async {
+    final hotelId = _activeHotelId(context);
+    if (hotelId.isEmpty || hotelId == 'system') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            hotelId.isEmpty
+                ? 'Cannot load sample data: no active hotel tenant.'
+                : "Cannot load sample data for system tenant ('system'). Switch to a hotel tenant first.",
+          ),
+          backgroundColor: AppDesign.warning,
+        ),
+      );
+      return;
+    }
+    setState(() => _isSeeding = true);
+    try {
+      await DatabaseService().initializeDummyData(hotelId);
+      if (!mounted) return;
+      _initStreams();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Sample data loaded for tenant '$hotelId'."),
+          backgroundColor: AppDesign.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to load sample data: $e'),
+          backgroundColor: AppDesign.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSeeding = false);
+      }
+    }
   }
 
   @override
@@ -97,10 +153,14 @@ class _HallManagementScreenState extends State<HallManagementScreen> {
             () => _initStreams(),
           );
         } else if (state.halls.isEmpty) {
+          final hotelId = _activeHotelId(context);
           body = _buildEmptyState(
             Icons.meeting_room_outlined,
             'No halls configured yet',
-            'Tap "Add Hall" to create your first venue.',
+            hotelId.isEmpty
+                ? 'No active hotel tenant found. Tap "Add Hall" to create your first venue.'
+                : "No halls found for tenant '$hotelId'. Tap \"Add Hall\" to create your first venue.",
+            hotelId: hotelId,
           );
         } else {
           body = ListView.separated(
@@ -146,10 +206,14 @@ class _HallManagementScreenState extends State<HallManagementScreen> {
             () => _initStreams(),
           );
         } else if (state.hallFeatures.isEmpty) {
+          final hotelId = _activeHotelId(context);
           body = _buildEmptyState(
             Icons.star_outline,
             'No hall features yet',
-            'Tap "Add Feature" to define amenities like DJ or AV.',
+            hotelId.isEmpty
+                ? 'No active hotel tenant found. Tap "Add Feature" to define amenities like DJ or AV.'
+                : "No hall features found for tenant '$hotelId'. Tap \"Add Feature\" to define amenities like DJ or AV.",
+            hotelId: hotelId,
           );
         } else {
           body = ListView.separated(
@@ -204,7 +268,13 @@ class _HallManagementScreenState extends State<HallManagementScreen> {
     );
   }
 
-  Widget _buildEmptyState(IconData icon, String title, String subtitle) {
+  Widget _buildEmptyState(
+    IconData icon,
+    String title,
+    String subtitle, {
+    required String hotelId,
+  }) {
+    final canSeedTenant = hotelId.isNotEmpty && hotelId != 'system';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -220,6 +290,37 @@ class _HallManagementScreenState extends State<HallManagementScreen> {
               textAlign: TextAlign.center,
               style: AppDesign.bodyMedium.copyWith(color: AppDesign.neutral600),
             ),
+            if (_kEnableSeed) ...[
+              const SizedBox(height: 16),
+              if (!canSeedTenant)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    hotelId.isEmpty
+                        ? 'Select a hotel tenant to load sample data.'
+                        : "Sample data cannot be seeded for tenant 'system'. Switch to a hotel tenant first.",
+                    textAlign: TextAlign.center,
+                    style: AppDesign.bodySmall.copyWith(
+                      color: AppDesign.warning,
+                    ),
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: (_isSeeding || !canSeedTenant)
+                    ? null
+                    : _loadSampleData,
+                icon: _isSeeding
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.dataset_outlined),
+                label: Text(
+                  _isSeeding ? 'Loading Sample Data...' : 'Load Sample Data',
+                ),
+              ),
+            ],
           ],
         ),
       ),

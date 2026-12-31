@@ -43,11 +43,7 @@ class NotificationService {
     String hotelId, {
     int limit = 20,
   }) {
-    return _notificationsRef(
-      hotelId,
-    ).orderBy('createdAt', descending: true).limit(limit).snapshots().map((
-      snapshot,
-    ) {
+    return _notificationsRef(hotelId).limit(limit).snapshots().map((snapshot) {
       return snapshot.docs.map((doc) {
         return NotificationModel.fromJson(doc.data() as Map<String, dynamic>);
       }).toList();
@@ -62,7 +58,7 @@ class NotificationService {
   }) async {
     var query = _notificationsRef(
       hotelId,
-    ).orderBy('createdAt', descending: true);
+    ).orderBy('createdOn', descending: true);
 
     if (before != null) {
       query = query.startAfter([before.toIso8601String()]).limit(limit);

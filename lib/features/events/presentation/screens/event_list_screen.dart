@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import '../../../../component/cards/app_card.dart';
 import '../../../../component/inputs/premium_search_bar.dart';
 import '../../../../component/states/empty_state.dart';
+import '../../../../core/localization/app_language_cubit.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/event_models.dart';
 import '../../../../theme/app_design.dart';
 import '../../logic/event_cubit.dart';
@@ -49,10 +51,11 @@ class _EventListScreenState extends State<EventListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = AppStrings.langOf(context);
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
       appBar: AppBar(
-        title: const Text('Event Management'),
+        title: Text(AppStrings.t(lang, 'eventsTitle')),
         actions: [
           IconButton(
             tooltip: 'Calendar',
@@ -73,7 +76,7 @@ class _EventListScreenState extends State<EventListScreen> {
       ),
       body: Column(
         children: [
-          _buildSearchAndFilters(),
+          _buildSearchAndFilters(lang),
           Expanded(
             child: BlocBuilder<EventCubit, EventState>(
               builder: (context, state) {
@@ -84,16 +87,16 @@ class _EventListScreenState extends State<EventListScreen> {
 
                 if (state.status == EventStatusType.error &&
                     state.events.isEmpty) {
-                  return _buildErrorState(state.message);
+                  return _buildErrorState(state.message, lang);
                 }
 
                 if (state.events.isEmpty) {
                   return EmptyState(
                     icon: Icons.event_available,
-                    title: 'No events scheduled',
+                    title: AppStrings.t(lang, 'noEvents'),
                     message:
                         'Create your first event to manage halls, catering, and billing.',
-                    actionLabel: 'Schedule first event',
+                    actionLabel: AppStrings.t(lang, 'newEvent'),
                     onAction: () => context.push('/events/create'),
                   );
                 }
@@ -103,8 +106,8 @@ class _EventListScreenState extends State<EventListScreen> {
                   return EmptyState(
                     icon: Icons.search_off_rounded,
                     title: 'No matching events',
-                    message: 'Try adjusting your search or status filter.',
-                    actionLabel: 'Clear filters',
+                    message: AppStrings.t(lang, 'adjustSearchOrFilters'),
+                    actionLabel: AppStrings.t(lang, 'clearFilters'),
                     onAction: () => setState(() {
                       _searchQuery = '';
                       _selectedStatus = null;
@@ -132,19 +135,22 @@ class _EventListScreenState extends State<EventListScreen> {
         onPressed: () => context.push('/events/create'),
         backgroundColor: AppDesign.primaryStart,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('New Event', style: TextStyle(color: Colors.white)),
+        label: Text(
+          AppStrings.t(lang, 'newEvent'),
+          style: const TextStyle(color: Colors.white),
+        ),
       ),
     );
   }
 
-  Widget _buildSearchAndFilters() {
+  Widget _buildSearchAndFilters(AppLanguage lang) {
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
         children: [
           PremiumSearchBar(
-            hintText: 'Search by event name, type, or guest...',
+            hintText: AppStrings.t(lang, 'searchEvents'),
             debounce: const Duration(milliseconds: 250),
             onSearch: (query) => setState(() => _searchQuery = query),
           ),
@@ -154,7 +160,7 @@ class _EventListScreenState extends State<EventListScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                _buildFilterChip(label: 'All', status: null),
+                _buildFilterChip(label: AppStrings.t(lang, 'all'), status: null),
                 ...EventStatus.values.map(
                   (status) => _buildFilterChip(
                     label: _formatStatusLabel(status),
@@ -191,7 +197,7 @@ class _EventListScreenState extends State<EventListScreen> {
     );
   }
 
-  Widget _buildErrorState(String? message) {
+  Widget _buildErrorState(String? message, AppLanguage lang) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -219,7 +225,7 @@ class _EventListScreenState extends State<EventListScreen> {
             FilledButton.icon(
               onPressed: _loadData,
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              label: Text(AppStrings.t(lang, 'retry')),
             ),
           ],
         ),

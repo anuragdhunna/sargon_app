@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/component/badges/status_badge.dart';
 import 'package:hotel_manager/component/cards/app_card.dart';
 import 'package:hotel_manager/component/cards/stat_card.dart';
+import 'package:hotel_manager/core/auth/role_guard.dart';
 import 'package:hotel_manager/features/attendance/data/attendance_repository.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
@@ -33,8 +34,14 @@ class _LiveAttendanceDashboardState extends State<LiveAttendanceDashboard> {
 
   Future<void> _loadAttendance() async {
     final authState = context.read<AuthCubit>().state;
-    if (authState is! AuthVerified) {
-      setState(() => _isLoading = false);
+    if (authState is! AuthVerified ||
+        !RoleGuard.canAccess(
+          authState.role,
+          LiveAttendanceDashboard.routeName,
+        )) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
       return;
     }
 
@@ -50,6 +57,45 @@ class _LiveAttendanceDashboardState extends State<LiveAttendanceDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    final hasAccess =
+        authState is AuthVerified &&
+        RoleGuard.canAccess(authState.role, LiveAttendanceDashboard.routeName);
+
+    if (!hasAccess) {
+      return Scaffold(
+        backgroundColor: AppDesign.neutral50,
+        appBar: AppBar(
+          title: const Text('Live Attendance'),
+          backgroundColor: Colors.white,
+          elevation: 0,
+        ),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.lock_outline, size: 48, color: AppDesign.error),
+                  SizedBox(height: 12),
+                  Text(
+                    'Access restricted',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'You do not have permission to view other employees\' attendance.',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
       appBar: AppBar(
@@ -66,7 +112,8 @@ class _LiveAttendanceDashboardState extends State<LiveAttendanceDashboard> {
           ),
         ],
       ),
-      body: _isLoading
+      body: SafeArea(
+        child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : BlocBuilder<UserCubit, UserState>(
               builder: (context, userState) {
@@ -163,6 +210,7 @@ class _LiveAttendanceDashboardState extends State<LiveAttendanceDashboard> {
                 );
               },
             ),
+      ),
     );
   }
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hotel_manager/core/auth/role_guard.dart';
 import 'package:hotel_manager/features/attendance/data/attendance_repository.dart';
 import 'package:hotel_manager/features/attendance/logic/attendance_cubit.dart';
 import 'package:hotel_manager/features/attendance/ui/attendance_regularization_dialog.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
-import 'package:hotel_manager/features/staff_mgmt/data/user_model.dart';
 import 'package:hotel_manager/features/staff_mgmt/logic/user_cubit.dart';
 import 'package:intl/intl.dart';
 
@@ -23,10 +23,18 @@ class AttendanceScreen extends StatelessWidget {
         actions: [
           BlocBuilder<AuthCubit, AuthState>(
             builder: (context, authState) {
-              if (authState is AuthVerified) {
-                final role = authState.role;
-                if (role == UserRole.manager || role == UserRole.owner) {
-                  return IconButton(
+              if (authState is! AuthVerified) {
+                return const SizedBox.shrink();
+              }
+              final canManageAttendance = RoleGuard.attendanceAdminRoles
+                  .contains(authState.role);
+              if (!canManageAttendance) {
+                return const SizedBox.shrink();
+              }
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
                     icon: const Icon(Icons.edit_calendar),
                     tooltip: 'Regularize',
                     onPressed: () {
@@ -48,21 +56,20 @@ class AttendanceScreen extends StatelessWidget {
                         ),
                       );
                     },
-                  );
-                }
-              }
-              return const SizedBox.shrink();
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.bar_chart),
+                    tooltip: 'Reports',
+                    onPressed: () => context.go('/attendance/reports'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.people),
+                    tooltip: 'Live Dashboard',
+                    onPressed: () => context.go('/attendance/live'),
+                  ),
+                ],
+              );
             },
-          ),
-          IconButton(
-            icon: const Icon(Icons.bar_chart),
-            tooltip: 'Reports',
-            onPressed: () => context.go('/attendance/reports'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.people),
-            tooltip: 'Live Dashboard',
-            onPressed: () => context.go('/attendance/live'),
           ),
           IconButton(
             icon: const Icon(Icons.calendar_month),
@@ -71,7 +78,8 @@ class AttendanceScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: BlocConsumer<AttendanceCubit, AttendanceState>(
+      body: SafeArea(
+        child: BlocConsumer<AttendanceCubit, AttendanceState>(
         listener: (context, state) {
           if (state is AttendanceError) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -166,21 +174,6 @@ class AttendanceScreen extends StatelessWidget {
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-                      BlocBuilder<AuthCubit, AuthState>(
-                        builder: (context, authState) {
-                          if (authState is AuthVerified) {
-                            final role = authState.role;
-                            if (role == UserRole.manager ||
-                                role == UserRole.owner) {
-                              // This TextButton.icon is now redundant if the one in AppBar actions is sufficient.
-                              // However, the instruction only asked to add to AppBar actions, not remove from here.
-                              return const SizedBox.shrink(); // Hide the original button if it's now in the AppBar
-                            }
-                          }
-                          return const SizedBox.shrink();
-                        },
                       ),
                     ],
                   ),
@@ -342,6 +335,7 @@ class AttendanceScreen extends StatelessWidget {
           }
           return const Center(child: Text('Something went wrong'));
         },
+      ),
       ),
     );
   }
