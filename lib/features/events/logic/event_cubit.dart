@@ -176,6 +176,73 @@ class EventCubit extends Cubit<EventState> {
     return false;
   }
 
+  /// Returns conflict warnings when another active event overlaps in date/time
+  /// and shares any selected feature IDs or custom add-ons (case-insensitive).
+  List<String> checkEquipmentConflicts(PrivateEvent candidate) {
+    final candidateFeatureIds = candidate.featureSelections
+        .where((f) => f.isSelected)
+        .map((f) => f.featureId.toLowerCase())
+        .toSet();
+    final candidateAddOns = candidate.customAddOns
+        .map((a) => a.trim())
+        .where((a) => a.isNotEmpty)
+        .map((a) => a.toLowerCase())
+        .toSet();
+
+    if (candidateFeatureIds.isEmpty && candidateAddOns.isEmpty) {
+      return const [];
+    }
+
+    final featureNames = <String, String>{
+      for (final f in state.hallFeatures) f.id.toLowerCase(): f.name,
+    };
+
+    final warnings = <String>[];
+    for (final event in state.events) {
+      if (event.id == candidate.id) continue;
+      if (event.isDeleted || event.status == EventStatus.archived) continue;
+
+      final sameDate = event.date.year == candidate.date.year &&
+          event.date.month == candidate.date.month &&
+          event.date.day == candidate.date.day;
+      if (!sameDate) continue;
+
+      if (!isTimeOverlap(
+        event.startTime,
+        event.endTime,
+        candidate.startTime,
+        candidate.endTime,
+      )) {
+        continue;
+      }
+
+      final sharedItems = <String>{};
+      for (final selection in event.featureSelections) {
+        if (!selection.isSelected) continue;
+        final idKey = selection.featureId.toLowerCase();
+        if (candidateFeatureIds.contains(idKey)) {
+          sharedItems.add(featureNames[idKey] ?? selection.featureId);
+        }
+      }
+
+      for (final addOn in event.customAddOns) {
+        final trimmed = addOn.trim();
+        if (trimmed.isNotEmpty &&
+            candidateAddOns.contains(trimmed.toLowerCase())) {
+          sharedItems.add(trimmed);
+        }
+      }
+
+      if (sharedItems.isNotEmpty) {
+        warnings.add(
+          'Shared equipment with "${event.name}" '
+          '(${event.startTime}-${event.endTime}): ${sharedItems.join(', ')}.',
+        );
+      }
+    }
+    return warnings;
+  }
+
   bool isTimeOverlap(String start1, String end1, String start2, String end2) {
     final s1 = _timeToDouble(start1);
     final e1 = _timeToDouble(end1);

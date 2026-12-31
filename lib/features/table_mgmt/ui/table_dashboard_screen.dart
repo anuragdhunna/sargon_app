@@ -703,6 +703,18 @@ class _TableTile extends StatelessWidget {
                     context.go(OrderHistoryScreen.routeName);
                   },
                 ),
+                if (tableOrders.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.swap_horiz,
+                      color: AppDesign.primaryStart,
+                    ),
+                    title: const Text('Transfer Table'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _showTransferTableDialog(context);
+                    },
+                  ),
                 ListTile(
                   leading: const Icon(Icons.payment, color: Colors.orange),
                   title: Text(
@@ -724,6 +736,189 @@ class _TableTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  void _showTransferTableDialog(BuildContext context) {
+    final tableState = context.read<TableCubit>().state;
+    final availableTables = tableState is TableLoaded
+        ? tableState.tables
+              .where(
+                (t) => t.status == TableStatus.available && t.id != table.id,
+              )
+              .toList()
+        : <TableEntity>[];
+
+    final allItems = tableOrders.expand((o) => o.items).toList();
+    final pendingCount = allItems
+        .where((i) => i.kdsStatus == KdsStatus.pending)
+        .length;
+    final preparingCount = allItems
+        .where(
+          (i) =>
+              i.kdsStatus == KdsStatus.fired ||
+              i.kdsStatus == KdsStatus.preparing ||
+              i.kdsStatus == KdsStatus.delayed,
+        )
+        .length;
+    final readyCount = allItems
+        .where((i) => i.kdsStatus == KdsStatus.ready)
+        .length;
+    final servedCount = allItems
+        .where((i) => i.kdsStatus == KdsStatus.served)
+        .length;
+
+    TableEntity? selectedTable = availableTables.isNotEmpty
+        ? availableTables.first
+        : null;
+    bool markOldCleaning = true;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: Text('Transfer Table ${table.tableCode}'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Order Impact (${tableOrders.length} active)',
+                      style: AppDesign.bodySmall.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppDesign.neutral700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _buildImpactBadge('Pending', pendingCount, Colors.grey),
+                        _buildImpactBadge(
+                          'Preparing',
+                          preparingCount,
+                          Colors.orange,
+                        ),
+                        _buildImpactBadge('Ready', readyCount, Colors.green),
+                        _buildImpactBadge('Served', servedCount, Colors.blue),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Current Total: ₹${totalAmount.toStringAsFixed(0)}',
+                      style: AppDesign.titleMedium.copyWith(
+                        color: AppDesign.primaryStart,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Divider(height: 24),
+                    if (availableTables.isEmpty)
+                      Text(
+                        'No available destination tables right now.',
+                        style: AppDesign.bodyMedium.copyWith(
+                          color: AppDesign.neutral500,
+                        ),
+                      )
+                    else
+                      DropdownButtonFormField<TableEntity>(
+                        initialValue: selectedTable,
+                        decoration: const InputDecoration(
+                          labelText: 'Destination Table',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: availableTables.map((t) {
+                          return DropdownMenuItem<TableEntity>(
+                            value: t,
+                            child: Text(
+                              '${t.tableCode} (Cap: ${t.minCapacity}-${t.maxCapacity})',
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (value) {
+                          setDialogState(() => selectedTable = value);
+                        },
+                      ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Mark old table as Cleaning'),
+                      value: markOldCleaning,
+                      onChanged: (value) {
+                        setDialogState(() => markOldCleaning = value);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: selectedTable == null
+                      ? null
+                      : () async {
+                          final authState = context.read<AuthCubit>().state;
+                          final destination = selectedTable!;
+                          final messenger = ScaffoldMessenger.of(context);
+                          final orderCubit = context.read<OrderCubit>();
+                          final hotelId = authState is AuthVerified
+                              ? authState.hotelId
+                              : table.hotelId;
+                          final performedBy = authState is AuthVerified
+                              ? (authState.user?.id ?? authState.userId)
+                              : 'unknown';
+
+                          Navigator.pop(dialogContext);
+
+                          await orderCubit.transferOrdersToTable(
+                            hotelId: hotelId,
+                            fromTableId: table.id,
+                            toTableId: destination.id,
+                            toTableCode: destination.tableCode,
+                            performedBy: performedBy,
+                            markOldCleaning: markOldCleaning,
+                          );
+
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Transferred ${table.tableCode} → ${destination.tableCode}',
+                              ),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        },
+                  child: const Text('Confirm Transfer'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildImpactBadge(String label, int count, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$label: $count',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
     );
   }
 

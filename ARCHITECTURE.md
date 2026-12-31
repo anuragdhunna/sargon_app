@@ -378,4 +378,5 @@ For in-depth module-by-module documentation, multi-entrypoint workflows, and vis
 - **Events Module Task Tracker**: [docs/EVENTS_TASK_TRACKER.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/EVENTS_TASK_TRACKER.md)
 - **Multi-Entrypoint Logic Linkage**: [docs/modules/LOGIC_LINKAGE_MATRIX.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/modules/LOGIC_LINKAGE_MATRIX.md)
 - **Codebase Issues Registry**: [docs/modules/ISSUES_AND_MISMATCHES.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/modules/ISSUES_AND_MISMATCHES.md)
+- **Operational Exceptions Spec (57 Scenarios)**: [docs/OPERATIONAL_EXCEPTIONS_SPEC.md](file:///Users/anuragdhunna/Downloads/Workspaces/sargon_app/docs/OPERATIONAL_EXCEPTIONS_SPEC.md)
 - **Interactive System Maps**: Located in `docs/diagrams/` (`order_lifecycle.html`, `room_service_lifecycle.html`, `event_booking_lifecycle.html`).

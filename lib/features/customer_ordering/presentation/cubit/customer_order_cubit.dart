@@ -13,6 +13,7 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
   static const int maxCustomerNameLength = 80;
   static const int maxItemQuantity = 50;
   static const int maxPaxCount = 50;
+  static const Duration duplicateWindow = Duration(seconds: 10);
 
   final SettingsRepository _settingsRepository;
   final DatabaseService _databaseService;
@@ -21,6 +22,9 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
   StreamSubscription? _menuSubscription;
   List<HappyHour> _happyHours = [];
   StreamSubscription? _hhSubscription;
+  bool _isSubmitting = false;
+  String? _lastCartSignature;
+  DateTime? _lastSubmitAt;
 
   CustomerOrderCubit({
     required SettingsRepository settingsRepository,
@@ -173,7 +177,20 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
     emit(state.copyWith(cart: const []));
   }
 
+  String _cartSignature() {
+    final parts = state.cart
+        .map(
+          (i) =>
+              '${i.menuItemId}:${i.quantity}:${i.course.name}:${i.notes ?? ''}',
+        )
+        .toList()
+      ..sort();
+    return '${state.selectedTableId ?? 'walk_in'}|${state.paxCount}|${parts.join(',')}';
+  }
+
   Future<void> placeOrder() async {
+    if (_isSubmitting) return;
+
     if (state.cart.isEmpty) {
       emit(state.copyWith(
         status: CustomerOrderStatus.error,
@@ -182,6 +199,15 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
       return;
     }
 
+    final signature = _cartSignature();
+    final now = DateTime.now();
+    if (_lastCartSignature == signature &&
+        _lastSubmitAt != null &&
+        now.difference(_lastSubmitAt!) < duplicateWindow) {
+      return;
+    }
+
+    _isSubmitting = true;
     emit(state.copyWith(status: CustomerOrderStatus.submitting));
 
     try {
@@ -320,6 +346,9 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
         );
       }
 
+      _lastCartSignature = signature;
+      _lastSubmitAt = DateTime.now();
+
       emit(state.copyWith(
         status: CustomerOrderStatus.success,
         placedOrderId: placedOrderId,
@@ -329,6 +358,8 @@ class CustomerOrderCubit extends Cubit<CustomerOrderState> {
         status: CustomerOrderStatus.error,
         errorMessage: e.toString(),
       ));
+    } finally {
+      _isSubmitting = false;
     }
   }
 

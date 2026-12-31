@@ -28,10 +28,16 @@ class _PaymentDialogState extends State<PaymentDialog> {
   void initState() {
     super.initState();
     _amountController.text = widget.bill.remainingBalance.toStringAsFixed(2);
+    _amountController.addListener(_onAmountChanged);
+  }
+
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     _refController.dispose();
     super.dispose();
@@ -105,6 +111,19 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 runSpacing: 4,
                 children: _buildQuickAmountChips(),
               ),
+              if (widget.bill.remainingBalance > 0) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: _buildSplitChips(),
+                ),
+              ],
+            ],
+            if (widget.bill.remainingBalance > 0) ...[
+              const SizedBox(height: 6),
+              _buildRemainingAfterText(),
             ],
             const SizedBox(height: 16),
             const Text(
@@ -422,5 +441,38 @@ class _PaymentDialogState extends State<PaymentDialog> {
         ),
       ),
     ];
+  }
+
+  List<Widget> _buildSplitChips() {
+    final remaining = widget.bill.remainingBalance;
+    return [
+      Text(
+        'Split:',
+        style: AppDesign.bodySmall.copyWith(
+          color: AppDesign.neutral600,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      for (final n in const [2, 3, 4, 6])
+        ActionChip(
+          visualDensity: VisualDensity.compact,
+          label: Text('÷$n'),
+          onPressed: () {
+            _amountController.text = (remaining / n).toStringAsFixed(2);
+          },
+        ),
+    ];
+  }
+
+  Widget _buildRemainingAfterText() {
+    final entered = double.tryParse(_amountController.text) ?? 0.0;
+    final after = (widget.bill.remainingBalance - entered)
+        .clamp(0.0, double.infinity);
+    return Text(
+      'After this payment: ₹${after.toStringAsFixed(2)} remaining',
+      style: AppDesign.bodySmall.copyWith(
+        color: after <= 0.009 ? Colors.green.shade700 : AppDesign.neutral600,
+      ),
+    );
   }
 }

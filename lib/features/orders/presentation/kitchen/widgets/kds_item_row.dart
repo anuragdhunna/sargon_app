@@ -2,8 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/core/models/models.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
 import 'package:hotel_manager/theme/app_design.dart';
+
+enum _KdsItemAction { modifyNotes, remake, cancel }
 
 class KdsItemRow extends StatefulWidget {
   final String orderId;
@@ -94,8 +98,9 @@ class _KdsItemRowState extends State<KdsItemRow> {
                     color: Colors.orange,
                     size: 18,
                   ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
                 _buildStatusAction(context),
+                if (!isCancelled) _buildOverflowMenu(context),
               ],
             ),
             if (item.notes != null)
@@ -124,6 +129,136 @@ class _KdsItemRowState extends State<KdsItemRow> {
         ),
       ),
     );
+  }
+
+  Widget _buildOverflowMenu(BuildContext context) {
+    return PopupMenuButton<_KdsItemAction>(
+      padding: EdgeInsets.zero,
+      iconSize: 18,
+      constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+      tooltip: 'Item actions',
+      onSelected: (action) => _handleMenuAction(context, action),
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: _KdsItemAction.modifyNotes,
+          child: Text('Modify Notes'),
+        ),
+        PopupMenuItem(
+          value: _KdsItemAction.remake,
+          child: Text('Remake Item'),
+        ),
+        PopupMenuItem(
+          value: _KdsItemAction.cancel,
+          child: Text('Cancel Item'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _handleMenuAction(
+    BuildContext context,
+    _KdsItemAction action,
+  ) async {
+    final (title, hint, confirmLabel) = switch (action) {
+      _KdsItemAction.modifyNotes => (
+        'Modify Notes',
+        'Updated cooking instruction',
+        'Save',
+      ),
+      _KdsItemAction.remake => ('Remake Item', 'Reason for remake', 'Remake'),
+      _KdsItemAction.cancel => ('Cancel Item', 'Reason for void', 'Cancel Item'),
+    };
+
+    final input = await _showReasonDialog(
+      context,
+      title: title,
+      hint: hint,
+      confirmLabel: confirmLabel,
+      isDestructive: action == _KdsItemAction.cancel,
+    );
+    if (input == null || !context.mounted) return;
+
+    final performedBy = _currentUserId(context);
+    final cubit = context.read<OrderCubit>();
+
+    switch (action) {
+      case _KdsItemAction.modifyNotes:
+        await cubit.modifyOrderItemNotes(
+          orderId: orderId,
+          itemId: item.id,
+          newNotes: input,
+          performedBy: performedBy,
+        );
+      case _KdsItemAction.remake:
+        await cubit.remakeOrderItem(
+          orderId: orderId,
+          itemId: item.id,
+          reason: input,
+          performedBy: performedBy,
+        );
+      case _KdsItemAction.cancel:
+        await cubit.cancelOrderItem(
+          orderId: orderId,
+          itemId: item.id,
+          reason: input,
+          performedBy: performedBy,
+        );
+    }
+  }
+
+  String _currentUserId(BuildContext context) {
+    try {
+      final authState = context.read<AuthCubit>().state;
+      if (authState is AuthVerified) return authState.userId;
+    } catch (_) {}
+    return 'kitchen_staff';
+  }
+
+  Future<String?> _showReasonDialog(
+    BuildContext context, {
+    required String title,
+    required String hint,
+    required String confirmLabel,
+    bool isDestructive = false,
+  }) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText: hint,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          ElevatedButton(
+            style: isDestructive
+                ? ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                  )
+                : null,
+            onPressed: () {
+              final text = controller.text.trim();
+              if (text.isEmpty) return;
+              Navigator.of(ctx).pop(text);
+            },
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
   }
 
   double _calculateProgress() {

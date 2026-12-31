@@ -2,6 +2,14 @@
 
 All notable changes to **Sargon App** are documented in this file.
 
+## [Unreleased] — 2026-12-31 (Operational Exceptions — Batch 2)
+
+- **Scenario #7 (Item Modification) & #12 (Remake/Rework)** — `lib/features/orders/logic/order_cubit.dart`, `lib/features/orders/presentation/kitchen/widgets/kds_item_row.dart`: Added `OrderCubit.modifyOrderItemNotes()` (preserves original note with `[MODIFIED: ...]`, logs `ITEM_MODIFIED`) and `OrderCubit.remakeOrderItem()` (flags `[REMAKE_REQ: ...]`, queues ₹0 `fired` replacement item, logs `ITEM_REMAKE`). Added compact `PopupMenuButton` (`Modify Notes`, `Remake Item`, `Cancel Item`) on non-cancelled rows in `kds_item_row.dart`.
+- **Scenario #20 (Discount Approval Guard)** — `lib/core/auth/discount_guard.dart`: Added pure `DiscountGuard` helper (`maxAllowedPercent`, `canApplyPercent`, `requiredApproverLabel`) with configurable `waiterMax` (`5%`) and `managerMax` (`15%`) thresholds.
+- **Scenario #28 (QR Idempotency)** — `lib/features/customer_ordering/presentation/cubit/customer_order_cubit.dart`: Added `_isSubmitting` in-flight guard and 10s duplicate cart signature check in `placeOrder()` to prevent duplicate QR order submissions.
+- **Scenario #41 (Event Equipment Conflicts)** — `lib/features/events/logic/event_cubit.dart`: Added `checkEquipmentConflicts(PrivateEvent candidate)` to warn when overlapping active events share `selectedFeatureIds` or `customAddOns` (case-insensitive).
+- **Docs** — Updated `docs/OPERATIONAL_EXCEPTIONS_SPEC.md` marking Scenarios #7, #12, #20, #28, and #41 as `Built (Batch 2)` with source links.
+
 ## [Unreleased] — 2026-12-30
 
 ### Security & RBAC

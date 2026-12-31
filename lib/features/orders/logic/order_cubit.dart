@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import '../../../core/models/models.dart';
+import '../../../core/services/audit_service.dart';
 import '../../../core/services/database_service.dart';
 import '../../offers/domain/repositories/offer_repository.dart';
 import '../../offers/logic/happy_hour_service.dart';
@@ -488,6 +489,325 @@ class OrderCubit extends Cubit<OrderState> {
         appliedOfferName: const Optional(null),
         updatedAt: DateTime.now(),
       ),
+    );
+  }
+
+  /// Transfer all active unpaid, non-cancelled orders from one table to another.
+  /// Preserves every item's KDS status, original timestamps, and pricing.
+  Future<void> transferOrdersToTable({
+    required String hotelId,
+    required String fromTableId,
+    required String toTableId,
+    required String toTableCode,
+    required String performedBy,
+    bool markOldCleaning = true,
+  }) async {
+    final currentState = state;
+    if (currentState is! OrderLoaded || fromTableId == toTableId) return;
+
+    final ordersToMove = currentState.orders
+        .where(
+          (o) =>
+              o.tableId == fromTableId &&
+              o.paymentStatus != PaymentStatus.paid &&
+              o.status != OrderStatus.cancelled,
+        )
+        .toList();
+
+    if (ordersToMove.isEmpty) return;
+
+    final now = DateTime.now();
+    for (final order in ordersToMove) {
+      final movedOrder = Order(
+        id: order.id,
+        hotelId: order.hotelId,
+        tableId: toTableId,
+        tableNumber: toTableCode,
+        items: order.items,
+        status: order.status,
+        openedAt: order.openedAt,
+        paxCount: order.paxCount,
+        priority: order.priority,
+        orderNotes: order.orderNotes,
+        waiterName: order.waiterName,
+        bookingId: order.bookingId,
+        roomId: order.roomId,
+        guestName: order.guestName,
+        customerId: order.customerId,
+        phone: order.phone,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        appliedOfferId: order.appliedOfferId,
+        appliedOfferName: order.appliedOfferName,
+        createdBy: order.createdBy,
+        createdOn: order.createdOn,
+        updatedBy: performedBy,
+        updatedOn: now,
+        isDeleted: order.isDeleted,
+      );
+      await _databaseService.saveOrder(movedOrder);
+    }
+
+    await _databaseService.updateTableStatus(
+      hotelId,
+      toTableId,
+      TableStatus.occupied,
+    );
+    await _databaseService.updateTableStatus(
+      hotelId,
+      fromTableId,
+      markOldCleaning ? TableStatus.cleaning : TableStatus.available,
+    );
+
+    await AuditService().log(
+      hotelId: hotelId,
+      performedBy: performedBy,
+      action: AuditAction.statusChange,
+      entity: 'order',
+      entityId: toTableId,
+      description:
+          'Transferred ${ordersToMove.length} order(s) from $fromTableId to $toTableCode',
+      metadata: {
+        'action': 'TABLE_TRANSFER',
+        'fromTableId': fromTableId,
+        'toTableId': toTableId,
+        'toTableCode': toTableCode,
+        'orderIds': ordersToMove.map((o) => o.id).toList(),
+        'markOldCleaning': markOldCleaning,
+      },
+    );
+  }
+
+  /// Cancel a single KOT item without deleting it from the order.
+  /// Reverts stock only if the item is still in [KdsStatus.fired].
+  Future<void> cancelOrderItem({
+    required String orderId,
+    required String itemId,
+    required String reason,
+    required String performedBy,
+  }) async {
+    final currentState = state;
+    if (currentState is! OrderLoaded) return;
+
+    final orderIndex = currentState.orders.indexWhere((o) => o.id == orderId);
+    if (orderIndex == -1) return;
+    final order = currentState.orders[orderIndex];
+
+    final itemIndex = order.items.indexWhere((i) => i.id == itemId);
+    if (itemIndex == -1) return;
+    final targetItem = order.items[itemIndex];
+    if (targetItem.kdsStatus == KdsStatus.cancelled) return;
+
+    final tag = '[CANCELLED: $reason]';
+    final updatedNotes =
+        (targetItem.notes == null || targetItem.notes!.trim().isEmpty)
+        ? tag
+        : '${targetItem.notes!.trim()} $tag';
+
+    final updatedItems = order.items.map((item) {
+      if (item.id == itemId) {
+        return item.copyWith(
+          kdsStatus: KdsStatus.cancelled,
+          notes: Optional(updatedNotes),
+        );
+      }
+      return item;
+    }).toList();
+
+    final newOrderStatus = _deriveOrderStatus(updatedItems, order.status);
+
+    await _databaseService.saveOrder(
+      order.copyWith(
+        items: updatedItems,
+        status: newOrderStatus,
+        updatedAt: DateTime.now(),
+      ),
+    );
+
+    if (targetItem.kdsStatus == KdsStatus.fired) {
+      await _stockManagerService.revertStockForItems(order.hotelId, [
+        targetItem,
+      ]);
+    }
+
+    await AuditService().log(
+      hotelId: order.hotelId,
+      performedBy: performedBy,
+      action: AuditAction.update,
+      entity: 'order',
+      entityId: orderId,
+      description:
+          'Cancelled item "${targetItem.name}" on order $orderId: $reason',
+      metadata: {
+        'action': 'ITEM_CANCELLED',
+        'orderId': orderId,
+        'itemId': itemId,
+        'itemName': targetItem.name,
+        'previousKdsStatus': targetItem.kdsStatus.name,
+        'reason': reason,
+      },
+    );
+  }
+
+  /// Append a modified cooking instruction without losing the original note.
+  Future<void> modifyOrderItemNotes({
+    required String orderId,
+    required String itemId,
+    required String newNotes,
+    required String performedBy,
+  }) async {
+    final currentState = state;
+    final trimmed = newNotes.trim();
+    if (currentState is! OrderLoaded || trimmed.isEmpty) return;
+
+    final orderIndex = currentState.orders.indexWhere((o) => o.id == orderId);
+    if (orderIndex == -1) return;
+    final order = currentState.orders[orderIndex];
+
+    final itemIndex = order.items.indexWhere((i) => i.id == itemId);
+    if (itemIndex == -1) return;
+    final orig = order.items[itemIndex];
+
+    final old = orig.notes?.trim() ?? '';
+    final updatedNotes = old.isEmpty
+        ? '[MODIFIED: $trimmed]'
+        : '$old | [MODIFIED: $trimmed]';
+
+    final updatedItems = order.items.map((item) {
+      if (item.id == itemId) {
+        return item.copyWith(notes: Optional(updatedNotes));
+      }
+      return item;
+    }).toList();
+
+    await _databaseService.saveOrder(
+      order.copyWith(items: updatedItems, updatedAt: DateTime.now()),
+    );
+
+    await AuditService().log(
+      hotelId: order.hotelId,
+      performedBy: performedBy,
+      action: AuditAction.update,
+      entity: 'order',
+      entityId: orderId,
+      description: 'Modified notes for "${orig.name}" on order $orderId: $trimmed',
+      previousData: {'notes': orig.notes},
+      newData: {
+        'action': 'ITEM_MODIFIED',
+        'orderId': orderId,
+        'itemId': itemId,
+        'itemName': orig.name,
+        'notes': updatedNotes,
+      },
+    );
+  }
+
+  /// Request a non-chargeable remake for a KOT item and fire it immediately.
+  Future<void> remakeOrderItem({
+    required String orderId,
+    required String itemId,
+    required String reason,
+    required String performedBy,
+  }) async {
+    final currentState = state;
+    final trimmed = reason.trim();
+    if (currentState is! OrderLoaded || trimmed.isEmpty) return;
+
+    final orderIndex = currentState.orders.indexWhere((o) => o.id == orderId);
+    if (orderIndex == -1) return;
+    final order = currentState.orders[orderIndex];
+
+    final itemIndex = order.items.indexWhere((i) => i.id == itemId);
+    if (itemIndex == -1) return;
+    final orig = order.items[itemIndex];
+
+    final old = orig.notes?.trim() ?? '';
+    final updatedOrigNotes = old.isEmpty
+        ? '[REMAKE_REQ: $trimmed]'
+        : '$old | [REMAKE_REQ: $trimmed]';
+    final now = DateTime.now();
+
+    final remakeItem = OrderItem(
+      id: '${orig.id}_remake_${now.microsecondsSinceEpoch}',
+      menuItemId: orig.menuItemId,
+      categoryId: orig.categoryId,
+      name: orig.name,
+      price: 0,
+      quantity: orig.quantity,
+      options: orig.options,
+      kdsStatus: KdsStatus.fired,
+      firedAt: now,
+      course: orig.course,
+      expectedPrepTimeMinutes: orig.expectedPrepTimeMinutes,
+      isComplimentary: true,
+      notes: '[REMAKE of ${orig.name}: $trimmed]',
+    );
+
+    final updatedItems = [
+      ...order.items.map((item) {
+        if (item.id == itemId) {
+          return item.copyWith(notes: Optional(updatedOrigNotes));
+        }
+        return item;
+      }),
+      remakeItem,
+    ];
+
+    await _databaseService.saveOrder(
+      order.copyWith(
+        items: updatedItems,
+        status: _deriveOrderStatus(updatedItems, order.status),
+        updatedAt: now,
+      ),
+    );
+
+    await AuditService().log(
+      hotelId: order.hotelId,
+      performedBy: performedBy,
+      action: AuditAction.update,
+      entity: 'order',
+      entityId: orderId,
+      description: 'Requested remake for "${orig.name}" on order $orderId: $trimmed',
+      newData: {
+        'action': 'ITEM_REMAKE',
+        'orderId': orderId,
+        'originalItemId': itemId,
+        'remakeItemId': remakeItem.id,
+        'itemName': orig.name,
+        'reason': trimmed,
+      },
+    );
+  }
+
+  /// Update guest count (pax) on an order, clamped to at least 1.
+  Future<void> updateOrderPax(
+    String orderId,
+    int newPax, {
+    String? performedBy,
+  }) async {
+    final currentState = state;
+    if (currentState is! OrderLoaded) return;
+
+    final orderIndex = currentState.orders.indexWhere((o) => o.id == orderId);
+    if (orderIndex == -1) return;
+    final order = currentState.orders[orderIndex];
+    final clampedPax = newPax < 1 ? 1 : newPax;
+    if (order.paxCount == clampedPax) return;
+
+    await _databaseService.saveOrder(
+      order.copyWith(paxCount: clampedPax, updatedAt: DateTime.now()),
+    );
+
+    await AuditService().log(
+      hotelId: order.hotelId,
+      performedBy: performedBy,
+      action: AuditAction.update,
+      entity: 'order',
+      entityId: orderId,
+      description:
+          'Updated pax for order $orderId from ${order.paxCount} to $clampedPax',
+      previousData: {'paxCount': order.paxCount},
+      newData: {'action': 'PAX_UPDATED', 'paxCount': clampedPax},
     );
   }
 

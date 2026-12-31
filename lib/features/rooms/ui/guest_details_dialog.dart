@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hotel_manager/core/models/audit_log.dart';
+import 'package:hotel_manager/core/services/audit_service.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
+import 'package:hotel_manager/features/billing/logic/billing_cubit.dart';
+import 'package:hotel_manager/features/billing/logic/billing_state.dart';
 import 'package:hotel_manager/features/rooms/data/room_model.dart';
 import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:go_router/go_router.dart';
@@ -263,6 +267,72 @@ class GuestDetailsDialog extends StatelessWidget {
     final authState = context.read<AuthCubit>().state;
     if (authState is! AuthVerified) return;
 
+    double unpaidBalance = 0;
+    try {
+      final billingState = context.read<BillingCubit>().state;
+      if (billingState is BillingLoaded) {
+        unpaidBalance = billingState.bills
+            .where((b) => b.bookingId == booking.id && b.remainingBalance > 0)
+            .fold<double>(0.0, (sum, b) => sum + b.remainingBalance);
+      }
+    } catch (_) {
+      // BillingCubit may not be mounted in isolated contexts.
+    }
+
+    if (unpaidBalance > 0) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Unpaid Balance: ₹${unpaidBalance.toStringAsFixed(2)}'),
+          content: Text(
+            'Room ${room.roomNumber} (${booking.guestName}) still has unsettled folio charges. Collect payment before checkout or use manager override.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'cancel'),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'folio'),
+              child: const Text('View Folio'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'override'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+              child: const Text('Checkout Anyway'),
+            ),
+          ],
+        ),
+      );
+
+      if (!context.mounted) return;
+      if (choice == 'folio') {
+        Navigator.pop(context);
+        context.push('/folio/${booking.id}');
+        return;
+      }
+      if (choice != 'override') return;
+
+      await AuditService().log(
+        hotelId: authState.hotelId,
+        performedBy: authState.userId,
+        userName: authState.userName,
+        performedByRole: authState.role.name,
+        entity: 'booking',
+        entityId: booking.id,
+        action: AuditAction.checkOut,
+        description:
+            'Manager override checkout with unpaid balance ₹${unpaidBalance.toStringAsFixed(2)} for ${booking.guestName} (Room ${room.roomNumber})',
+        newData: {
+          'bookingId': booking.id,
+          'roomId': room.id,
+          'unpaidBalance': unpaidBalance,
+          'override': true,
+        },
+      );
+    }
+
+    if (!context.mounted) return;
     final roomCubit = context.read<RoomCubit>();
     await roomCubit.checkOut(
       hotelId: authState.hotelId,

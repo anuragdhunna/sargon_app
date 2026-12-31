@@ -5,8 +5,11 @@ import 'package:intl/intl.dart';
 import '../../../../component/buttons/premium_button.dart';
 import '../../../../component/cards/app_card.dart';
 import '../../../../core/models/models.dart';
+import '../../../../core/services/audit_service.dart';
 import '../../../../theme/app_design.dart';
 import 'package:hotel_manager/core/utils/build_context_ext.dart';
+import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
+import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import '../../logic/event_cubit.dart';
 import '../widgets/event_incident_widget.dart';
 import '../widgets/event_pricing_widget.dart';
@@ -369,6 +372,30 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
 
     return Column(
       children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _showRevisePaxDialog(context, event),
+                icon: const Icon(Icons.group_add_outlined, size: 18),
+                label: const Text('Revise Pax'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _showCancelEventDialog(context, event),
+                icon: const Icon(Icons.cancel_outlined, size: 18),
+                label: const Text('Cancel Event'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  side: BorderSide(color: Colors.red.shade300),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (event.status == EventStatus.draft)
           PremiumButton.primary(
             label: 'Confirm Event',
@@ -403,6 +430,225 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             onPressed: () => context.push('/events/billing', extra: event),
           ),
       ],
+    );
+  }
+
+  Future<void> _showRevisePaxDialog(
+    BuildContext context,
+    PrivateEvent event,
+  ) async {
+    final controller = TextEditingController(text: '${event.expectedPax}');
+    final oldSubtotal = event.pricing.computeSubtotal(event.expectedPax);
+
+    final newPax = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final parsed = int.tryParse(controller.text.trim()) ?? event.expectedPax;
+          final newSubtotal = event.pricing.computeSubtotal(parsed);
+          final delta = newSubtotal - oldSubtotal;
+          final sign = delta >= 0 ? '+' : '';
+          return AlertDialog(
+            title: const Text('Revise Pax'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'New Expected Pax',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final add in const [10, 25, 50])
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('+$add'),
+                        onPressed: () {
+                          final current =
+                              int.tryParse(controller.text.trim()) ??
+                              event.expectedPax;
+                          controller.text = '${current + add}';
+                          setDialogState(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '₹${oldSubtotal.toStringAsFixed(0)} → ₹${newSubtotal.toStringAsFixed(0)} (Δ $sign₹${delta.toStringAsFixed(0)})',
+                  style: AppDesign.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: delta >= 0 ? Colors.green.shade700 : Colors.orange.shade800,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  final value = int.tryParse(controller.text.trim());
+                  if (value == null || value <= 0) return;
+                  Navigator.pop(dialogContext, value);
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+
+    if (newPax == null || newPax == event.expectedPax || !context.mounted) {
+      return;
+    }
+
+    final updated = event.copyWith(expectedPax: newPax);
+    await context.read<EventCubit>().saveEvent(updated, forceSave: true);
+    if (!context.mounted) return;
+    final newSubtotal = event.pricing.computeSubtotal(newPax);
+    await _logEventAudit(
+      context: context,
+      action: AuditAction.update,
+      eventId: event.id,
+      hotelId: event.hotelId,
+      description:
+          'EVENT_PAX_REVISED: ${event.expectedPax} → $newPax pax (₹${oldSubtotal.toStringAsFixed(0)} → ₹${newSubtotal.toStringAsFixed(0)})',
+      previousData: {'expectedPax': event.expectedPax, 'subtotal': oldSubtotal},
+      newData: {
+        'eventCode': 'EVENT_PAX_REVISED',
+        'expectedPax': newPax,
+        'subtotal': newSubtotal,
+      },
+    );
+  }
+
+  Future<void> _showCancelEventDialog(
+    BuildContext context,
+    PrivateEvent event,
+  ) async {
+    final reasonController = TextEditingController();
+    String? errorText;
+
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Cancel Event'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This archives the event and preserves its history. A reason is required.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonController,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: 'Cancellation Reason',
+                  border: const OutlineInputBorder(),
+                  errorText: errorText,
+                ),
+                onChanged: (_) {
+                  if (errorText != null) setDialogState(() => errorText = null);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Keep Event'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                final text = reasonController.text.trim();
+                if (text.isEmpty) {
+                  setDialogState(() => errorText = 'Please enter a reason');
+                  return;
+                }
+                Navigator.pop(dialogContext, text);
+              },
+              child: const Text('Cancel Event'),
+            ),
+          ],
+        ),
+      ),
+    );
+    reasonController.dispose();
+
+    if (reason == null || !context.mounted) return;
+    final cancelNote = '[CANCELLED: $reason]';
+    final existingNotes = event.notes?.trim() ?? '';
+    final updatedNotes = existingNotes.isEmpty
+        ? cancelNote
+        : '$existingNotes\n$cancelNote';
+
+    final updated = event.copyWith(
+      status: EventStatus.archived,
+      notes: updatedNotes,
+    );
+    await context.read<EventCubit>().saveEvent(updated, forceSave: true);
+    if (!context.mounted) return;
+    await _logEventAudit(
+      context: context,
+      action: AuditAction.statusChange,
+      eventId: event.id,
+      hotelId: event.hotelId,
+      description: 'EVENT_CANCELLED: ${event.name} — $reason',
+      previousData: {'status': event.status.name},
+      newData: {
+        'eventCode': 'EVENT_CANCELLED',
+        'status': EventStatus.archived.name,
+        'reason': reason,
+      },
+    );
+  }
+
+  Future<void> _logEventAudit({
+    required BuildContext context,
+    required AuditAction action,
+    required String eventId,
+    required String hotelId,
+    required String description,
+    Map<String, dynamic>? previousData,
+    Map<String, dynamic>? newData,
+  }) async {
+    final authState = context.read<AuthCubit>().state;
+    final performedBy = authState is AuthVerified ? authState.userId : 'system';
+    final userName = authState is AuthVerified ? authState.userName : null;
+    final performedByRole =
+        authState is AuthVerified ? authState.role.name : 'unknown';
+
+    await AuditService().log(
+      hotelId: hotelId,
+      performedBy: performedBy,
+      userName: userName,
+      performedByRole: performedByRole,
+      entity: 'event',
+      entityId: eventId,
+      action: action,
+      description: description,
+      previousData: previousData,
+      newData: newData,
     );
   }
 
