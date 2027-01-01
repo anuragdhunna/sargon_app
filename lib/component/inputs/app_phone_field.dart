@@ -42,10 +42,16 @@ class AppPhoneField extends StatelessWidget {
       validator:
           validator ??
           (value) {
-            if (value == null || value.isEmpty) {
+            if (value == null || value.trim().isEmpty) {
               return 'Please enter phone number';
             }
-            if (value.length != 10) {
+            String digits = value.replaceAll(RegExp(r'\D'), '');
+            if (digits.length == 12 && digits.startsWith('91')) {
+              digits = digits.substring(2);
+            } else if (digits.length == 11 && digits.startsWith('0')) {
+              digits = digits.substring(1);
+            }
+            if (digits.length != 10) {
               return 'Phone number must be exactly 10 digits';
             }
             return null;

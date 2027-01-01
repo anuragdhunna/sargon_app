@@ -22,6 +22,7 @@ HARDCODED_TENANT_RE = re.compile(r"""['"](default|persona_hotel)['"]""")
 IMAGE_FILE_RE = re.compile(r"\bImage\.file\s*\(")
 MOCK_IMAGES_RE = re.compile(r"/mock/images/")
 CREATED_BY_INTERP_RE = re.compile(r"""['"]Created by \$""")
+INLINE_STATUS_COLOR_RE = re.compile(r"^\s*Color\s+_?\w*StatusColor\s*\(")
 RECIPE_GUARD_RE = re.compile(r"recipe\.is(Not)?Empty")
 AWAIT_RE = re.compile(r"\bawait\b")
 CONTEXT_USE_RE = re.compile(r"\b(Navigator|ScaffoldMessenger|showDialog|showModalBottomSheet|context\.read|context\.watch|context\.go|context\.push|Theme\.of|MediaQuery\.of)\b")
@@ -117,6 +118,7 @@ def main() -> int:
     image_file: list[str] = []
     mock_images: list[str] = []
     created_by_interp: list[str] = []
+    inline_status_colors: list[str] = []
     recipe_guard_notes: list[str] = []
     ctx_async: list[str] = []
 
@@ -146,6 +148,8 @@ def main() -> int:
                 mock_images.append(f"{rp}:{idx}")
             if CREATED_BY_INTERP_RE.search(line):
                 created_by_interp.append(f"{rp}:{idx} ({stripped[:60]})")
+            if rp.endswith("_screen.dart") and INLINE_STATUS_COLOR_RE.search(line):
+                inline_status_colors.append(f"{rp}:{idx} ({stripped[:60]})")
 
         if rp.endswith("menu_form_screen.dart") and not RECIPE_GUARD_RE.search(text):
             recipe_guard_notes.append(f"{rp}: missing recipe.isEmpty/recipe.isNotEmpty guard")
@@ -156,16 +160,21 @@ def main() -> int:
 
     scope = f"--changed ({len(targets)} files)" if args.changed else f"all lib ({len(targets)} files)"
     print(f"==> audit_gaps.py [{scope}]")
-    print(f"    >500 lines: {len(over_500)} | 401-500 lines: {len(over_400)}")
+    print(f"    >400 lines (HARD LIMIT): {len(over_500) + len(over_400)} (>500: {len(over_500)}, 401-500: {len(over_400)})")
     print(f"    null as dynamic: {len(null_dyn)} | empty onPressed: {len(empty_press)}")
     print(f"    hardcoded 'default'/'persona_hotel': {len(hardcoded)}")
     print(f"    Image.file(: {len(image_file)} | /mock/images/: {len(mock_images)} | 'Created by $': {len(created_by_interp)}")
+    print(f"    inline status-color helpers in screens: {len(inline_status_colors)}")
     print(f"    BuildContext-after-await (heuristic): {len(ctx_async)}")
 
-    if over_500:
-        print("  [>500 lines]")
-        for rp, n in sorted(over_500, key=lambda x: -x[1])[:12]:
+    if over_500 or over_400:
+        print("  [>400 lines — split into sub-files]")
+        for rp, n in sorted(over_500 + over_400, key=lambda x: -x[1])[:12]:
             print(f"    {n:4d}  {rp}")
+    if inline_status_colors:
+        print("  [inline status-color helpers — move to lib/theme/status_colors.dart]")
+        for hit in inline_status_colors[:10]:
+            print(f"    {hit}")
     if null_dyn:
         print("  [null as dynamic]")
         for hit in null_dyn[:10]:

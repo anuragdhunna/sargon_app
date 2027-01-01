@@ -23,8 +23,13 @@ import '../widgets/order_history_card.dart';
 class OrderHistoryScreen extends StatefulWidget {
   static const String routeName = '/order-history';
   final String? initialBookingId;
+  final String? initialTableId;
 
-  const OrderHistoryScreen({super.key, this.initialBookingId});
+  const OrderHistoryScreen({
+    super.key,
+    this.initialBookingId,
+    this.initialTableId,
+  });
 
   @override
   State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
@@ -46,15 +51,23 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       final billingCubit = context.read<BillingCubit>();
       final historyCubit = context.read<OrderHistoryCubit>();
 
-      // Set initial booking filter if provided
-      if (widget.initialBookingId != null) {
+      final tableId = widget.initialTableId;
+      final hasTableFilter = tableId != null && tableId.isNotEmpty;
+
+      // Set initial booking / table filter if provided (clear stale tableId when omitted)
+      if (widget.initialBookingId != null || hasTableFilter) {
         historyCubit.updateFilters(
           showOnlyUnpaid: false,
           selectedStatus: null,
+          clearStatus: true,
+          selectedTableId: hasTableFilter ? tableId : null,
+          clearTableId: !hasTableFilter,
           customerQuery: '',
           startDate: null,
           endDate: null,
         );
+      } else {
+        historyCubit.updateFilters(clearTableId: true);
       }
 
       // Ensure data is loaded

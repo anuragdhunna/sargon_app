@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../component/badges/status_badge.dart';
@@ -13,6 +14,7 @@ import '../../../component/inputs/app_dropdown.dart';
 import '../../../component/inputs/app_phone_field.dart';
 import '../../../component/inputs/app_text_field.dart';
 import '../../../component/states/empty_state.dart';
+import '../../../core/models/crm_models.dart';
 import '../../../core/models/reservation_model.dart';
 import '../../../core/models/restaurant_models.dart';
 import '../../../core/models/user_model.dart';
@@ -20,6 +22,7 @@ import '../../../core/utils/build_context_ext.dart';
 import '../../../theme/app_design.dart';
 import '../../auth/logic/auth_cubit.dart';
 import '../../auth/logic/auth_state.dart';
+import '../../staff_mgmt/logic/customer_cubit.dart';
 import '../../table_mgmt/logic/table_cubit.dart';
 import '../../table_mgmt/logic/table_state.dart';
 import '../logic/reservation_cubit.dart';
@@ -37,6 +40,185 @@ final DateFormat _kDateOnlyFmt = DateFormat('EEE, MMM d, y');
 final DateFormat _kDateTimeFmt = DateFormat('EEE, MMM d • h:mm a');
 final DateFormat _kTimeFmt = DateFormat('h:mm a');
 
+String _normalizePhoneDigits(String raw) {
+  final String digits = raw.replaceAll(RegExp(r'\D'), '');
+  return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+}
+
+Customer? _findCustomerById(BuildContext context, String customerId) {
+  try {
+    final CustomerState state = context.read<CustomerCubit>().state;
+    if (state is! CustomerLoaded) return null;
+    for (final Customer customer in state.customers) {
+      if (!customer.isDeleted && customer.id == customerId) {
+        return customer;
+      }
+    }
+  } catch (_) {
+    return null;
+  }
+  return null;
+}
+
+List<Customer> _listActiveCustomers(BuildContext context) {
+  try {
+    final CustomerState state = context.read<CustomerCubit>().state;
+    if (state is! CustomerLoaded) return const <Customer>[];
+    final List<Customer> active = state.customers
+        .where((Customer c) => !c.isDeleted)
+        .toList()
+      ..sort(
+        (Customer a, Customer b) =>
+            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+    return active;
+  } catch (_) {
+    return const <Customer>[];
+  }
+}
+
+class _CustomerPickerDropdown extends StatelessWidget {
+  final List<Customer> customers;
+  final String? selectedCustomerId;
+  final Customer? fallbackCustomer;
+  final ValueChanged<String?> onChanged;
+
+  const _CustomerPickerDropdown({
+    required this.customers,
+    required this.selectedCustomerId,
+    required this.onChanged,
+    this.fallbackCustomer,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Customer> options = List<Customer>.from(customers);
+    if (fallbackCustomer != null &&
+        !options.any((Customer c) => c.id == fallbackCustomer!.id)) {
+      options.insert(0, fallbackCustomer!);
+    }
+    final String? effectiveValue = (selectedCustomerId != null &&
+            options.any((Customer c) => c.id == selectedCustomerId))
+        ? selectedCustomerId
+        : null;
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const Text(
+          'Existing Customer',
+          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+        ),
+        const SizedBox(height: AppDesign.space2),
+        DropdownButtonFormField<String?>(
+          key: ValueKey<String?>(effectiveValue),
+          initialValue: effectiveValue,
+          isExpanded: true,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.people_outline),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppDesign.space3,
+              vertical: AppDesign.space3,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppDesign.radiusMd),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppDesign.radiusMd),
+              borderSide: BorderSide(color: colorScheme.outlineVariant),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppDesign.radiusMd),
+              borderSide: BorderSide(color: colorScheme.primary, width: 2),
+            ),
+            filled: true,
+            fillColor: colorScheme.surfaceContainerLowest,
+          ),
+          items: <DropdownMenuItem<String?>>[
+            const DropdownMenuItem<String?>(
+              value: null,
+              child: Text(
+                'New / Walk-in Guest',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ...options.map(
+              (Customer c) => DropdownMenuItem<String?>(
+                value: c.id,
+                child: Text(
+                  c.phone.trim().isNotEmpty ? '${c.name} • ${c.phone}' : c.name,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+}
+
+Customer? _findCustomerByPhone(BuildContext context, String rawPhone) {
+  final String query = _normalizePhoneDigits(rawPhone);
+  if (query.length < 10) return null;
+  try {
+    final CustomerState state = context.read<CustomerCubit>().state;
+    if (state is! CustomerLoaded) return null;
+    for (final Customer customer in state.customers) {
+      if (customer.isDeleted) continue;
+      final String customerDigits = _normalizePhoneDigits(customer.phone);
+      if (customerDigits.length >= 10 && customerDigits == query) {
+        return customer;
+      }
+    }
+  } catch (_) {
+    return null;
+  }
+  return null;
+}
+
+class _ExistingCustomerBadge extends StatelessWidget {
+  final Customer customer;
+  final String currentName;
+  final VoidCallback onUseName;
+
+  const _ExistingCustomerBadge({
+    required this.customer,
+    required this.currentName,
+    required this.onUseName,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool showReplaceChip = currentName.trim().isNotEmpty &&
+        currentName.trim().toLowerCase() != customer.name.trim().toLowerCase();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppDesign.space2),
+      child: Wrap(
+        spacing: AppDesign.space2,
+        runSpacing: AppDesign.space1,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          StatusBadge.success(
+            label:
+                'Existing customer: ${customer.name} (${customer.totalBookings} visits)',
+            showGlow: false,
+          ),
+          if (showReplaceChip)
+            ActionChip(
+              avatar: const Icon(Icons.person_outline, size: 16),
+              label: Text('Use "${customer.name}"'),
+              visualDensity: VisualDensity.compact,
+              onPressed: onUseName,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Mobile-first screen for managing table reservations and walk-in waitlist.
 class ReservationsScreen extends StatelessWidget {
   /// Named route identifier for navigation.
@@ -45,27 +227,73 @@ class ReservationsScreen extends StatelessWidget {
   /// Optional list of tables supplied by a parent screen.
   final List<TableEntity>? tables;
 
+  /// Optional customer ID passed via navigation to pre-fill a reservation.
+  final String? initialCustomerId;
+
+  /// When true alongside [initialCustomerId], opens the new reservation dialog automatically.
+  final bool autoOpenNew;
+
   /// Creates a [ReservationsScreen].
-  const ReservationsScreen({super.key, this.tables});
+  const ReservationsScreen({
+    super.key,
+    this.tables,
+    this.initialCustomerId,
+    this.autoOpenNew = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final String hotelId = context.hotelId;
     return BlocProvider<ReservationCubit>(
       create: (_) => ReservationCubit()..load(hotelId),
-      child: _ReservationsView(hotelId: hotelId, tables: tables),
+      child: _ReservationsView(
+        hotelId: hotelId,
+        tables: tables,
+        initialCustomerId: initialCustomerId,
+        autoOpenNew: autoOpenNew,
+      ),
     );
   }
 }
 
-class _ReservationsView extends StatelessWidget {
+class _ReservationsView extends StatefulWidget {
   final String hotelId;
   final List<TableEntity>? tables;
+  final String? initialCustomerId;
+  final bool autoOpenNew;
 
-  const _ReservationsView({required this.hotelId, this.tables});
+  const _ReservationsView({
+    required this.hotelId,
+    this.tables,
+    this.initialCustomerId,
+    this.autoOpenNew = false,
+  });
+
+  @override
+  State<_ReservationsView> createState() => _ReservationsViewState();
+}
+
+class _ReservationsViewState extends State<_ReservationsView> {
+  bool _didAutoOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoOpenNew && widget.initialCustomerId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _didAutoOpen) return;
+        _didAutoOpen = true;
+        final Customer? customer = _findCustomerById(
+          context,
+          widget.initialCustomerId!,
+        );
+        _openQuickAdd(context, 0, initialCustomer: customer);
+      });
+    }
+  }
 
   List<TableEntity> _resolveTables(BuildContext context) {
-    if (tables != null) return tables!;
+    if (widget.tables != null) return widget.tables!;
     try {
       final TableState tableState = context.read<TableCubit>().state;
       if (tableState is TableLoaded) return tableState.tables;
@@ -75,27 +303,37 @@ class _ReservationsView extends StatelessWidget {
     return const <TableEntity>[];
   }
 
-  void _openQuickAdd(BuildContext context, int tabIndex) {
+  void _openQuickAdd(
+    BuildContext context,
+    int tabIndex, {
+    Customer? initialCustomer,
+  }) {
     final ReservationCubit cubit = context.read<ReservationCubit>();
     if (tabIndex == 0) {
       showDialog<void>(
         context: context,
         builder: (_) => _QuickReservationDialog(
-          hotelId: hotelId,
+          hotelId: widget.hotelId,
           cubit: cubit,
           tables: _resolveTables(context),
+          initialCustomer: initialCustomer,
         ),
       );
       return;
     }
     showDialog<void>(
       context: context,
-      builder: (_) => _QuickWaitlistDialog(hotelId: hotelId, cubit: cubit),
+      builder: (_) => _QuickWaitlistDialog(
+        hotelId: widget.hotelId,
+        cubit: cubit,
+        initialCustomer: initialCustomer,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final bool showBack = widget.initialCustomerId != null || context.canPop();
     return DefaultTabController(
       length: 2,
       child: Builder(
@@ -103,6 +341,19 @@ class _ReservationsView extends StatelessWidget {
           return SafeArea(
             child: Scaffold(
               appBar: AppBar(
+                leading: showBack
+                    ? IconButton(
+                        icon: const Icon(Icons.arrow_back),
+                        tooltip: 'Back',
+                        onPressed: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/customers');
+                          }
+                        },
+                      )
+                    : null,
                 title: const Text('Reservations & Waitlist'),
                 bottom: const TabBar(
                   tabs: <Tab>[
@@ -134,12 +385,12 @@ class _ReservationsView extends StatelessWidget {
                   return TabBarView(
                     children: <Widget>[
                       _ReservationsTab(
-                        hotelId: hotelId,
+                        hotelId: widget.hotelId,
                         items: loaded.reservations,
                         onAdd: () => _openQuickAdd(tabContext, 0),
                       ),
                       _WaitlistTab(
-                        hotelId: hotelId,
+                        hotelId: widget.hotelId,
                         items: loaded.waitlist,
                         tables: _resolveTables(context),
                         onAdd: () => _openQuickAdd(tabContext, 1),
@@ -691,11 +942,13 @@ class _QuickReservationDialog extends StatefulWidget {
   final String hotelId;
   final ReservationCubit cubit;
   final List<TableEntity> tables;
+  final Customer? initialCustomer;
 
   const _QuickReservationDialog({
     required this.hotelId,
     required this.cubit,
     required this.tables,
+    this.initialCustomer,
   });
 
   @override
@@ -714,16 +967,75 @@ class _QuickReservationDialogState extends State<_QuickReservationDialog> {
   DateTime? _dateTime;
   String? _dateTimeError;
   String? _selectedTableId;
+  String? _selectedCustomerId;
+  Customer? _matchedCustomer;
+  bool _suppressPhoneListener = false;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _selectedTableId = widget.cubit.findBestTable(widget.tables, _pax)?.id;
+    final Customer? initial = widget.initialCustomer;
+    if (initial != null) {
+      _selectedCustomerId = initial.id;
+      _matchedCustomer = initial;
+      _nameCtrl.text = initial.name;
+      _phoneCtrl.text = _normalizePhoneDigits(initial.phone);
+    }
+    _phoneCtrl.addListener(_onPhoneChanged);
+  }
+
+  void _onCustomerSelected(String? customerId, List<Customer> customers) {
+    if (customerId == null) {
+      final Customer? previous = _matchedCustomer;
+      _suppressPhoneListener = true;
+      if (previous != null && _nameCtrl.text.trim() == previous.name.trim()) {
+        _nameCtrl.clear();
+      }
+      if (previous != null &&
+          _normalizePhoneDigits(_phoneCtrl.text) ==
+              _normalizePhoneDigits(previous.phone)) {
+        _phoneCtrl.clear();
+      }
+      _suppressPhoneListener = false;
+      setState(() {
+        _selectedCustomerId = null;
+        _matchedCustomer = null;
+      });
+      return;
+    }
+    final Customer? selected = customers
+        .where((Customer c) => c.id == customerId)
+        .firstOrNull;
+    if (selected == null) return;
+    _suppressPhoneListener = true;
+    _nameCtrl.text = selected.name;
+    _phoneCtrl.text = _normalizePhoneDigits(selected.phone);
+    _suppressPhoneListener = false;
+    setState(() {
+      _selectedCustomerId = selected.id;
+      _matchedCustomer = selected;
+    });
+  }
+
+  void _onPhoneChanged() {
+    if (_suppressPhoneListener) return;
+    final Customer? match = _findCustomerByPhone(context, _phoneCtrl.text);
+    if (match != null && _nameCtrl.text.trim().isEmpty) {
+      _nameCtrl.text = match.name;
+    }
+    if (match?.id != _matchedCustomer?.id || match?.id != _selectedCustomerId) {
+      setState(() {
+        _matchedCustomer = match;
+        _selectedCustomerId = match?.id;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _phoneCtrl.removeListener(_onPhoneChanged);
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _advanceCtrl.dispose();
@@ -773,6 +1085,7 @@ class _QuickReservationDialogState extends State<_QuickReservationDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final List<Customer> customers = _listActiveCustomers(context);
     final TableEntity? bestFit = widget.cubit.findBestTable(widget.tables, _pax);
     final bool hasOverlap = _selectedTableId != null &&
         _dateTime != null &&
@@ -789,16 +1102,33 @@ class _QuickReservationDialogState extends State<_QuickReservationDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                AppTextField(
-                  controller: _nameCtrl,
-                  labelText: 'Guest Name',
-                  hintText: 'Full name',
-                  prefixIcon: Icons.person_outline,
-                  validator: (String? v) =>
-                      (v == null || v.trim().isEmpty) ? 'Enter guest name' : null,
+                _CustomerPickerDropdown(
+                  customers: customers,
+                  selectedCustomerId: _selectedCustomerId,
+                  fallbackCustomer: _matchedCustomer ?? widget.initialCustomer,
+                  onChanged: (String? id) => _onCustomerSelected(id, customers),
                 ),
-                const SizedBox(height: AppDesign.space3),
-                AppPhoneField(controller: _phoneCtrl),
+                if (_selectedCustomerId == null) ...<Widget>[
+                  const SizedBox(height: AppDesign.space3),
+                  AppTextField(
+                    controller: _nameCtrl,
+                    labelText: 'Guest Name',
+                    hintText: 'Full name',
+                    prefixIcon: Icons.person_outline,
+                    validator: (String? v) => (v == null || v.trim().isEmpty)
+                        ? 'Enter guest name'
+                        : null,
+                  ),
+                  const SizedBox(height: AppDesign.space3),
+                  AppPhoneField(controller: _phoneCtrl),
+                ],
+                if (_matchedCustomer != null)
+                  _ExistingCustomerBadge(
+                    customer: _matchedCustomer!,
+                    currentName: _nameCtrl.text,
+                    onUseName: () =>
+                        setState(() => _nameCtrl.text = _matchedCustomer!.name),
+                  ),
                 const SizedBox(height: AppDesign.space3),
                 const Text('Party Size', style: AppDesign.labelLarge),
                 const SizedBox(height: AppDesign.space2),
@@ -997,8 +1327,13 @@ class _SelectWaitlistTableDialogState
 class _QuickWaitlistDialog extends StatefulWidget {
   final String hotelId;
   final ReservationCubit cubit;
+  final Customer? initialCustomer;
 
-  const _QuickWaitlistDialog({required this.hotelId, required this.cubit});
+  const _QuickWaitlistDialog({
+    required this.hotelId,
+    required this.cubit,
+    this.initialCustomer,
+  });
 
   @override
   State<_QuickWaitlistDialog> createState() => _QuickWaitlistDialogState();
@@ -1012,10 +1347,74 @@ class _QuickWaitlistDialogState extends State<_QuickWaitlistDialog> {
   final TextEditingController _notesCtrl = TextEditingController();
 
   int _pax = 2;
+  String? _selectedCustomerId;
+  Customer? _matchedCustomer;
+  bool _suppressPhoneListener = false;
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    final Customer? initial = widget.initialCustomer;
+    if (initial != null) {
+      _selectedCustomerId = initial.id;
+      _matchedCustomer = initial;
+      _nameCtrl.text = initial.name;
+      _phoneCtrl.text = _normalizePhoneDigits(initial.phone);
+    }
+    _phoneCtrl.addListener(_onPhoneChanged);
+  }
+
+  void _onCustomerSelected(String? customerId, List<Customer> customers) {
+    if (customerId == null) {
+      final Customer? previous = _matchedCustomer;
+      _suppressPhoneListener = true;
+      if (previous != null && _nameCtrl.text.trim() == previous.name.trim()) {
+        _nameCtrl.clear();
+      }
+      if (previous != null &&
+          _normalizePhoneDigits(_phoneCtrl.text) ==
+              _normalizePhoneDigits(previous.phone)) {
+        _phoneCtrl.clear();
+      }
+      _suppressPhoneListener = false;
+      setState(() {
+        _selectedCustomerId = null;
+        _matchedCustomer = null;
+      });
+      return;
+    }
+    final Customer? selected = customers
+        .where((Customer c) => c.id == customerId)
+        .firstOrNull;
+    if (selected == null) return;
+    _suppressPhoneListener = true;
+    _nameCtrl.text = selected.name;
+    _phoneCtrl.text = _normalizePhoneDigits(selected.phone);
+    _suppressPhoneListener = false;
+    setState(() {
+      _selectedCustomerId = selected.id;
+      _matchedCustomer = selected;
+    });
+  }
+
+  void _onPhoneChanged() {
+    if (_suppressPhoneListener) return;
+    final Customer? match = _findCustomerByPhone(context, _phoneCtrl.text);
+    if (match != null && _nameCtrl.text.trim().isEmpty) {
+      _nameCtrl.text = match.name;
+    }
+    if (match?.id != _matchedCustomer?.id || match?.id != _selectedCustomerId) {
+      setState(() {
+        _matchedCustomer = match;
+        _selectedCustomerId = match?.id;
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _phoneCtrl.removeListener(_onPhoneChanged);
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _waitCtrl.dispose();
@@ -1050,6 +1449,7 @@ class _QuickWaitlistDialogState extends State<_QuickWaitlistDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final List<Customer> customers = _listActiveCustomers(context);
     return AlertDialog(
       title: const Text('Add Walk-In'),
       content: SizedBox(
@@ -1061,16 +1461,33 @@ class _QuickWaitlistDialogState extends State<_QuickWaitlistDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                AppTextField(
-                  controller: _nameCtrl,
-                  labelText: 'Guest Name',
-                  hintText: 'Full name',
-                  prefixIcon: Icons.person_outline,
-                  validator: (String? v) =>
-                      (v == null || v.trim().isEmpty) ? 'Enter guest name' : null,
+                _CustomerPickerDropdown(
+                  customers: customers,
+                  selectedCustomerId: _selectedCustomerId,
+                  fallbackCustomer: _matchedCustomer ?? widget.initialCustomer,
+                  onChanged: (String? id) => _onCustomerSelected(id, customers),
                 ),
-                const SizedBox(height: AppDesign.space3),
-                AppPhoneField(controller: _phoneCtrl),
+                if (_selectedCustomerId == null) ...<Widget>[
+                  const SizedBox(height: AppDesign.space3),
+                  AppTextField(
+                    controller: _nameCtrl,
+                    labelText: 'Guest Name',
+                    hintText: 'Full name',
+                    prefixIcon: Icons.person_outline,
+                    validator: (String? v) => (v == null || v.trim().isEmpty)
+                        ? 'Enter guest name'
+                        : null,
+                  ),
+                  const SizedBox(height: AppDesign.space3),
+                  AppPhoneField(controller: _phoneCtrl),
+                ],
+                if (_matchedCustomer != null)
+                  _ExistingCustomerBadge(
+                    customer: _matchedCustomer!,
+                    currentName: _nameCtrl.text,
+                    onUseName: () =>
+                        setState(() => _nameCtrl.text = _matchedCustomer!.name),
+                  ),
                 const SizedBox(height: AppDesign.space3),
                 const Text('Party Size', style: AppDesign.labelLarge),
                 const SizedBox(height: AppDesign.space2),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
@@ -6,12 +8,14 @@ import 'package:hotel_manager/component/buttons/premium_button.dart';
 import 'package:hotel_manager/component/inputs/app_dropdown.dart';
 import 'package:hotel_manager/component/inputs/app_phone_field.dart';
 import 'package:hotel_manager/component/inputs/app_text_field.dart';
+import 'package:hotel_manager/core/services/storage/image_storage_service.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
 import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:hotel_manager/theme/app_design.dart';
 import 'package:hotel_manager/features/staff_mgmt/logic/customer_cubit.dart';
 import 'package:hotel_manager/core/models/models.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import 'package:hotel_manager/features/staff_mgmt/ui/widgets/add_customer_dialog.dart';
@@ -22,30 +26,50 @@ part 'create_booking_dialog_methods.dart';
 /// Enhanced booking dialog with ID proofs and guest management
 class CreateBookingDialog extends StatefulWidget {
   final Room room;
+  final Customer? initialCustomer;
 
-  const CreateBookingDialog({super.key, required this.room});
+  const CreateBookingDialog({
+    super.key,
+    required this.room,
+    this.initialCustomer,
+  });
 
   @override
   State<CreateBookingDialog> createState() => _CreateBookingDialogState();
 }
 
 class _CreateBookingDialogState extends State<CreateBookingDialog> {
+  static const Set<String> _idProofTypes = {
+    'aadhar',
+    'passport',
+    'driving_license',
+    'voter_id',
+    'pan_card',
+  };
+
   final _formKey = GlobalKey<FormBuilderState>();
+  final ImagePicker _imagePicker = ImagePicker();
   DateTime? _checkInDate;
   DateTime? _checkOutDate;
   final List<Map<String, String>> _accompanyingPersons = [];
   Customer? _selectedCustomer;
   String? _idProofImageUrl;
+  Uint8List? _idProofBytes;
+  String? _idProofError;
+  bool _isUploadingIdProof = false;
 
   @override
   void initState() {
     super.initState();
     _checkInDate = DateTime.now();
     _checkOutDate = DateTime.now().add(const Duration(days: 1));
+    _selectedCustomer = widget.initialCustomer;
+    _idProofImageUrl = widget.initialCustomer?.idProofImageUrl;
   }
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
@@ -61,7 +85,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                 Icon(
                   Icons.book_online,
                   size: 32,
-                  color: AppDesign.primaryStart,
+                  color: colorScheme.primary,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -99,6 +123,18 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                   initialValue: {
                     'checkIn': _checkInDate,
                     'checkOut': _checkOutDate,
+                    if (widget.initialCustomer != null) ...{
+                      'guestName': widget.initialCustomer!.name,
+                      'guestPhone': widget.initialCustomer!.phone,
+                      if (widget.initialCustomer!.email != null)
+                        'guestEmail': widget.initialCustomer!.email,
+                      if (_idProofTypes.contains(
+                        widget.initialCustomer!.idProofType,
+                      ))
+                        'idProofType': widget.initialCustomer!.idProofType,
+                      if (widget.initialCustomer!.idProofNumber != null)
+                        'idProofNumber': widget.initialCustomer!.idProofNumber,
+                    },
                   },
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,80 +148,114 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Existing Customer Selection
+                      // Existing Customer Selection (single clean dropdown)
                       BlocBuilder<CustomerCubit, CustomerState>(
                         builder: (context, state) {
-                          if (state is CustomerLoaded &&
-                              state.customers.isNotEmpty) {
-                            return Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: AppDropdown<Customer>(
-                                        name: 'customer_select',
-                                        label:
-                                            'Select Existing Customer (Optional)',
-                                        items: state.customers.map((c) {
-                                          return DropdownMenuItem(
+                          final customers = state is CustomerLoaded
+                              ? List<Customer>.from(state.customers)
+                              : <Customer>[];
+                          Customer? matchedInitial;
+                          if (_selectedCustomer != null) {
+                            for (final c in customers) {
+                              if (c.id == _selectedCustomer!.id) {
+                                matchedInitial = c;
+                                break;
+                              }
+                            }
+                            if (matchedInitial == null) {
+                              customers.insert(0, _selectedCustomer!);
+                              matchedInitial = _selectedCustomer;
+                            }
+                          }
+
+                          return Column(
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: AppDropdown<Customer?>(
+                                      name: 'customer_select',
+                                      label: 'Customer',
+                                      initialValue: matchedInitial,
+                                      items: [
+                                        const DropdownMenuItem<Customer?>(
+                                          value: null,
+                                          child: Text(
+                                            'Walk-in / New Guest',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        ...customers.map((c) {
+                                          return DropdownMenuItem<Customer?>(
                                             value: c,
                                             child: Text(
-                                              '${c.name} (${c.phone})',
+                                              '${c.name} • ${c.phone}',
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           );
-                                        }).toList(),
-                                        onChanged: _onCustomerSelected,
-                                      ),
+                                        }),
+                                      ],
+                                      onChanged: _onCustomerSelected,
                                     ),
-                                    const SizedBox(width: 8),
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 24),
-                                      child: IconButton.filled(
-                                        onPressed: () =>
-                                            _showAddCustomerDialog(context),
-                                        icon: const Icon(Icons.add),
-                                        tooltip: 'Add New Customer',
-                                      ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 30),
+                                    child: IconButton.filled(
+                                      onPressed: () =>
+                                          _showAddCustomerDialog(context),
+                                      icon: const Icon(Icons.add),
+                                      tooltip: 'Add New Customer',
                                     ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                              ],
-                            );
-                          }
-                          return const SizedBox.shrink();
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                          );
                         },
                       ),
 
-                      AppTextField(
-                        name: 'guestName',
-                        label: 'Primary Guest Name',
-                        hint: 'John Doe',
-                        validator: FormBuilderValidators.required(),
-                      ),
-                      const SizedBox(height: 16),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AppPhoneField(
-                              name: 'guestPhone',
-                              label: 'Phone Number',
+                      if (_selectedCustomer == null) ...[
+                        AppTextField(
+                          name: 'guestName',
+                          label: 'Primary Guest Name',
+                          hint: 'John Doe',
+                          validator: FormBuilderValidators.required(),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppPhoneField(
+                                name: 'guestPhone',
+                                label: 'Phone Number',
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: AppTextField(
-                              name: 'guestEmail',
-                              label: 'Email (Optional)',
-                              hint: 'john@example.com',
-                              keyboardType: TextInputType.emailAddress,
-                              validator: FormBuilderValidators.email(),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: AppTextField(
+                                name: 'guestEmail',
+                                label: 'Email (Optional)',
+                                hint: 'john@example.com',
+                                keyboardType: TextInputType.emailAddress,
+                                validator: FormBuilderValidators.email(),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ] else ...[
+                        AppTextField(
+                          name: 'guestEmail',
+                          label: 'Email (Optional)',
+                          hint: 'john@example.com',
+                          keyboardType: TextInputType.emailAddress,
+                          validator: FormBuilderValidators.email(),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       // ID Proof Section
                       Row(
@@ -223,9 +293,16 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                           Expanded(
                             child: AppTextField(
                               name: 'idProofNumber',
-                              label: 'ID Proof Number',
+                              label: 'ID Proof Number *',
                               hint: '1234 5678 9012',
-                              validator: FormBuilderValidators.required(),
+                              validator: FormBuilderValidators.compose([
+                                FormBuilderValidators.required(
+                                  errorText: 'ID proof number is required',
+                                ),
+                                (val) => val == null || val.trim().isEmpty
+                                    ? 'ID proof number is required'
+                                    : null,
+                              ]),
                             ),
                           ),
                         ],
@@ -233,89 +310,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                       const SizedBox(height: 16),
 
                       // ID Proof Image Section
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'ID Proof Document Pic',
-                            style: AppDesign.bodySmall.copyWith(
-                              color: AppDesign.neutral500,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          InkWell(
-                            onTap: () {
-                              // Simulate file picker
-                              setState(() {
-                                _idProofImageUrl =
-                                    "https://example.com/id_proof.jpg";
-                              });
-                            },
-                            child: Container(
-                              height: 120,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: AppDesign.neutral100,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AppDesign.neutral300,
-                                  style: BorderStyle.solid,
-                                ),
-                              ),
-                              child: _idProofImageUrl != null
-                                  ? Stack(
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          child: Image.network(
-                                            _idProofImageUrl!,
-                                            width: double.infinity,
-                                            height: 120,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                        Positioned(
-                                          top: 8,
-                                          right: 8,
-                                          child: CircleAvatar(
-                                            backgroundColor: Colors.red,
-                                            radius: 12,
-                                            child: IconButton(
-                                              padding: EdgeInsets.zero,
-                                              icon: const Icon(
-                                                Icons.close,
-                                                size: 16,
-                                                color: Colors.white,
-                                              ),
-                                              onPressed: () => setState(
-                                                () => _idProofImageUrl = null,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.add_a_photo_outlined,
-                                          color: AppDesign.neutral500,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Upload ID Proof Pic',
-                                          style: AppDesign.bodySmall,
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      _buildIdProofUploadSection(),
                       const SizedBox(height: 24),
 
                       // Number of Guests
@@ -433,9 +428,9 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.calendar_today,
-                                color: AppDesign.primaryStart,
+                                color: colorScheme.primary,
                                 size: 20,
                               ),
                               const SizedBox(width: 12),
@@ -466,10 +461,12 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: AppDesign.primaryStart.withOpacity(0.05),
+                          color: colorScheme.primaryContainer.withValues(
+                            alpha: 0.35,
+                          ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppDesign.primaryStart.withOpacity(0.1),
+                            color: colorScheme.primary.withValues(alpha: 0.15),
                           ),
                         ),
                         child: Column(
@@ -494,7 +491,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                                 Text(
                                   '₹${_calculateTotal()}',
                                   style: AppDesign.titleMedium.copyWith(
-                                    color: AppDesign.primaryStart,
+                                    color: colorScheme.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -576,8 +573,11 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                 ),
                 const SizedBox(width: 16),
                 PremiumButton.primary(
-                  label: 'Confirm Booking',
-                  onPressed: _confirmBooking,
+                  label: _isUploadingIdProof
+                      ? 'Uploading ID...'
+                      : 'Confirm Booking',
+                  isLoading: _isUploadingIdProof,
+                  onPressed: _isUploadingIdProof ? null : _confirmBooking,
                 ),
               ],
             ),

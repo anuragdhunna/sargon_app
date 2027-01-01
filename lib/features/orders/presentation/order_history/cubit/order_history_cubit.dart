@@ -11,16 +11,26 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
     String? selectedStatus,
     bool clearStatus = false,
     String? selectedTableId,
+    bool clearTableId = false,
     String? customerQuery,
     DateTime? startDate,
     DateTime? endDate,
     List<Order>? allOrders,
   }) {
-    final newState = clearStatus
+    final bool shouldClearTable =
+        clearTableId || (selectedTableId != null && selectedTableId.isEmpty);
+    final String? effectiveStatus = clearStatus
+        ? null
+        : (selectedStatus ?? state.selectedStatus);
+    final String? effectiveTableId = shouldClearTable
+        ? null
+        : (selectedTableId ?? state.selectedTableId);
+
+    final OrderHistoryState newState = (clearStatus || shouldClearTable)
         ? OrderHistoryState(
             showOnlyUnpaid: showOnlyUnpaid ?? state.showOnlyUnpaid,
-            selectedStatus: null,
-            selectedTableId: selectedTableId ?? state.selectedTableId,
+            selectedStatus: effectiveStatus,
+            selectedTableId: effectiveTableId,
             customerQuery: customerQuery ?? state.customerQuery,
             startDate: startDate ?? state.startDate,
             endDate: endDate ?? state.endDate,
@@ -44,7 +54,7 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
   }
 
   void clearDateRange(List<Order> allOrders) {
-    final newState = state.copyWith(startDate: null, endDate: null);
+    final newState = state.copyWith(clearDates: true);
     applyFilters(allOrders, newState);
   }
 
@@ -58,7 +68,9 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
       final matchesStatus =
           s.selectedStatus == null || o.status.name == s.selectedStatus;
       final matchesTable =
-          s.selectedTableId == null || o.tableId == s.selectedTableId;
+          s.selectedTableId == null ||
+          s.selectedTableId!.isEmpty ||
+          o.tableId == s.selectedTableId;
       final matchesCustomer =
           query.isEmpty ||
           (o.guestName?.toLowerCase().contains(query) ?? false) ||

@@ -3,18 +3,21 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hotel_manager/component/buttons/action_button.dart';
 import 'package:hotel_manager/component/cards/app_card.dart';
 import 'package:hotel_manager/component/dialogs/confirmation_dialog.dart';
+import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
-import 'package:hotel_manager/features/rooms/data/room_model.dart';
 import 'package:hotel_manager/features/rooms/logic/room_cubit.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hotel_manager/features/rooms/ui/booking_history_screen.dart';
 import 'package:hotel_manager/features/rooms/ui/create_booking_dialog.dart';
 import 'package:hotel_manager/features/rooms/ui/guest_details_dialog.dart';
+import 'package:hotel_manager/features/staff_mgmt/logic/customer_cubit.dart';
 import 'package:hotel_manager/theme/app_design.dart';
 
 class RoomsScreen extends StatefulWidget {
-  const RoomsScreen({super.key});
+  final String? initialCustomerId;
+
+  const RoomsScreen({super.key, this.initialCustomerId});
 
   static const String routeName = '/rooms';
 
@@ -41,6 +44,23 @@ class _RoomsScreenState extends State<RoomsScreen> {
     return Scaffold(
       backgroundColor: AppDesign.neutral50,
       appBar: AppBar(
+        leading: (widget.initialCustomerId != null ||
+                (GoRouter.maybeOf(context)?.canPop() ?? false))
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Back',
+                onPressed: () {
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null && router.canPop()) {
+                    router.pop();
+                  } else if (router != null) {
+                    router.go('/customers');
+                  } else {
+                    Navigator.maybePop(context);
+                  }
+                },
+              )
+            : null,
         title: const Text('Room Management'),
         actions: [
           BlocBuilder<RoomCubit, RoomState>(
@@ -59,7 +79,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       context: context,
                       builder: (_) => BlocProvider.value(
                         value: context.read<RoomCubit>(),
-                        child: CreateBookingDialog(room: availableRooms.first),
+                        child: CreateBookingDialog(
+                          room: availableRooms.first,
+                          initialCustomer: _getInitialCustomer(
+                            context.read<CustomerCubit>().state,
+                          ),
+                        ),
                       ),
                     );
                   } else {
@@ -76,7 +101,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.info_outline, color: AppDesign.primaryStart),
+            icon: Icon(
+              Icons.info_outline,
+              color: Theme.of(context).colorScheme.primary,
+            ),
             onPressed: () => _showRoomsGuide(context),
             tooltip: 'How to use Rooms',
           ),
@@ -137,8 +165,45 @@ class _RoomsScreenState extends State<RoomsScreen> {
             context.read<RoomCubit>().getFilteredRooms(),
           );
 
+          final colorScheme = Theme.of(context).colorScheme;
+
           return Column(
             children: [
+              if (widget.initialCustomerId != null)
+                BlocBuilder<CustomerCubit, CustomerState>(
+                  builder: (context, customerState) {
+                    final customer = _getInitialCustomer(customerState);
+                    if (customer == null) return const SizedBox.shrink();
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      color: colorScheme.primaryContainer,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.person_outline,
+                            size: 18,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Booking room for ${customer.name} — select a room below',
+                              style: AppDesign.bodyMedium.copyWith(
+                                color: colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+
               // Date Filters
               _buildDateFilters(),
               const Divider(height: 1),
@@ -196,11 +261,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                 : width < 1500
                                 ? 5
                                 : 6;
+                            final childAspectRatio = width < 600
+                                ? 1.3
+                                : width < 900
+                                ? 1.32
+                                : 1.28;
                             return GridView.builder(
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: crossAxisCount,
-                                    childAspectRatio: 1.0,
+                                    childAspectRatio: childAspectRatio,
                                     crossAxisSpacing: 12,
                                     mainAxisSpacing: 12,
                                   ),
@@ -228,6 +298,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 
   Widget _buildDateFilters() {
+    final colorScheme = Theme.of(context).colorScheme;
     return BlocBuilder<RoomCubit, RoomState>(
       builder: (context, state) {
         if (state is! RoomLoaded) return const SizedBox.shrink();
@@ -237,14 +308,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
           color: Colors.white,
           child: Row(
             children: [
-              const Icon(
-                Icons.info_outline,
-                size: 16,
-                color: AppDesign.neutral500,
-              ),
-              const SizedBox(width: 8),
               Expanded(
                 child: InkWell(
+                  borderRadius: BorderRadius.circular(AppDesign.radiusSm),
                   onTap: () async {
                     final picked = await showDateRangePicker(
                       context: context,
@@ -269,37 +335,34 @@ class _RoomsScreenState extends State<RoomsScreen> {
                         );
                       },
                     );
-                    if (picked != null) {
+                    if (picked != null && context.mounted) {
                       context.read<RoomCubit>().setFilters(
                         from: picked.start,
                         to: picked.end,
                       );
                     }
                   },
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.date_range,
-                        size: 18,
-                        color: AppDesign.primaryStart,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        state.filterFrom == null
-                            ? 'Select Dates'
-                            : '${state.filterFrom!.day}/${state.filterFrom!.month} - ${state.filterTo!.day}/${state.filterTo!.month}',
-                        style: AppDesign.bodyMedium,
-                      ),
-                      const SizedBox(width: 4),
-                      Tooltip(
-                        message: 'Select dates to check availability',
-                        child: Icon(
-                          Icons.info_outline,
-                          size: 14,
-                          color: AppDesign.neutral400,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.date_range,
+                          size: 18,
+                          color: colorScheme.primary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Text(
+                          state.filterFrom == null
+                              ? 'Select Dates'
+                              : '${state.filterFrom!.day}/${state.filterFrom!.month} - ${state.filterTo!.day}/${state.filterTo!.month}',
+                          style: AppDesign.bodyMedium.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -309,6 +372,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   Text('Available Only', style: AppDesign.bodySmall),
                   Switch(
                     value: state.availableOnly,
+                    activeTrackColor: colorScheme.primary.withValues(alpha: 0.4),
+                    activeThumbColor: colorScheme.primary,
                     onChanged: (val) {
                       context.read<RoomCubit>().setFilters(availableOnly: val);
                     },
@@ -328,8 +393,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 
   Widget _buildCategoryFilter(List<Room> allRooms) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: Colors.white,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -338,6 +404,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
             FilterChip(
               label: Text('All Rooms (${allRooms.length})'),
               selected: _selectedCategory == null,
+              selectedColor: colorScheme.primaryContainer,
+              checkmarkColor: colorScheme.onPrimaryContainer,
+              labelStyle: TextStyle(
+                color: _selectedCategory == null
+                    ? colorScheme.onPrimaryContainer
+                    : colorScheme.onSurface,
+                fontWeight: _selectedCategory == null
+                    ? FontWeight.w600
+                    : FontWeight.w500,
+              ),
               onSelected: (selected) =>
                   setState(() => _selectedCategory = null),
             ),
@@ -345,12 +421,27 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
             ...RoomType.values.map((type) {
               final count = allRooms.where((r) => r.type == type).length;
+              final isSelected = _selectedCategory == type;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: FilterChip(
-                  avatar: Icon(type.icon, size: 18),
+                  avatar: Icon(
+                    type.icon,
+                    size: 16,
+                    color: isSelected
+                        ? colorScheme.onPrimaryContainer
+                        : AppDesign.neutral600,
+                  ),
                   label: Text('${type.displayName} ($count)'),
-                  selected: _selectedCategory == type,
+                  selected: isSelected,
+                  selectedColor: colorScheme.primaryContainer,
+                  checkmarkColor: colorScheme.onPrimaryContainer,
+                  labelStyle: TextStyle(
+                    color: isSelected
+                        ? colorScheme.onPrimaryContainer
+                        : colorScheme.onSurface,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                   onSelected: (selected) => setState(
                     () => _selectedCategory = selected ? type : null,
                   ),
@@ -394,6 +485,15 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
   }
 
+  Customer? _getInitialCustomer(CustomerState state) {
+    final id = widget.initialCustomerId;
+    if (id == null || state is! CustomerLoaded) return null;
+    for (final customer in state.customers) {
+      if (customer.id == id) return customer;
+    }
+    return null;
+  }
+
   void _handleRoomClick(Room room, Booking? booking) {
     if (room.status == RoomStatus.occupied && booking != null) {
       showDialog(
@@ -418,7 +518,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
         context: context,
         builder: (_) => BlocProvider.value(
           value: context.read<RoomCubit>(),
-          child: CreateBookingDialog(room: room),
+          child: CreateBookingDialog(
+            room: room,
+            initialCustomer: _getInitialCustomer(
+              context.read<CustomerCubit>().state,
+            ),
+          ),
         ),
       );
     } else {
@@ -570,6 +675,9 @@ class _RoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final statusColor = room.status.color;
+    final colorScheme = Theme.of(context).colorScheme;
+
     return AppCard(
       padding: EdgeInsets.zero,
       child: InkWell(
@@ -577,48 +685,122 @@ class _RoomCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppDesign.radiusMd),
         child: Container(
           decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(AppDesign.radiusMd),
-            border: Border.all(color: room.status.color, width: 2),
+            border: Border.all(
+              color: statusColor.withValues(alpha: 0.45),
+              width: 1.5,
+            ),
           ),
           padding: const EdgeInsets.all(12),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(room.type.icon, size: 24, color: room.status.color),
-              const SizedBox(height: 6),
-              Text(
-                room.roomNumber,
-                style: AppDesign.titleMedium.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      room.roomNumber,
+                      style: AppDesign.titleLarge.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                        height: 1.1,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppDesign.radiusFull),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: statusColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          room.status.displayName,
+                          style: AppDesign.labelSmall.copyWith(
+                            fontSize: 10,
+                            color: statusColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: room.status.color.withOpacity(0.15),
+                  color: colorScheme.surface.withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(AppDesign.radiusSm),
-                  border: Border.all(color: room.status.color, width: 1),
-                ),
-                child: Text(
-                  room.status == RoomStatus.available
-                      ? room.type.displayName.substring(0, 1)
-                      : room.status.displayName.substring(0, 3).toUpperCase(),
-                  style: AppDesign.labelSmall.copyWith(
-                    color: room.status.color,
-                    fontWeight: FontWeight.bold,
+                  border: Border.all(
+                    color: AppDesign.neutral200,
+                    width: 1,
                   ),
                 ),
-              ),
-              if (booking != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  booking!.guestName.split(' ').first,
-                  style: AppDesign.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(room.type.icon, size: 13, color: AppDesign.neutral600),
+                    const SizedBox(width: 4),
+                    Text(
+                      room.type.displayName,
+                      style: AppDesign.labelSmall.copyWith(
+                        color: AppDesign.neutral700,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '₹${room.pricePerNight.toStringAsFixed(0)}/nt',
+                    style: AppDesign.bodySmall.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  if (booking != null) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        booking!.guestName,
+                        style: AppDesign.bodySmall.copyWith(
+                          color: AppDesign.neutral600,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
         ),

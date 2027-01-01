@@ -1,17 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:hotel_manager/theme/sargon_theme_config.dart';
 
-/// Design system constants for consistent, premium UI
+/// Design system constants for consistent, premium UI.
 ///
-/// Provides color palette, spacing, typography, and animation constants
-/// used throughout the application for a cohesive, professional look.
+/// Static `const` tokens stay aligned with [SargonPalette.terracottaLinen]
+/// so existing `const` widget call sites compile cleanly, while dynamic
+/// getters ([primary], [primaryLight], [primaryDark], [secondary], [accent],
+/// [surface], [background], [dynamicPrimaryGradient]) read live from
+/// [SargonThemeConfig.palette].
 class AppDesign {
   AppDesign._();
 
   // ==================== COLORS ====================
 
-  /// Primary gradient colors
-  static const primaryStart = Color(0xFF4F46E5); // Indigo
-  static const primaryEnd = Color(0xFF7C3AED); // Purple
+  /// Live semantic colors driven by [SargonThemeConfig.palette].
+  static Color get primary => SargonThemeConfig.palette.primary;
+  static Color get primaryLight =>
+      Color.lerp(SargonThemeConfig.palette.primary, Colors.white, 0.22)!;
+  static Color get primaryDark =>
+      Color.lerp(SargonThemeConfig.palette.primary, Colors.black, 0.2)!;
+  static Color get secondary => SargonThemeConfig.palette.secondary;
+  static Color get accent => SargonThemeConfig.palette.accent;
+  static Color get surface => SargonThemeConfig.palette.surfaceLight;
+  static Color get background => SargonThemeConfig.palette.backgroundLight;
+
+  static LinearGradient get dynamicPrimaryGradient => LinearGradient(
+        colors: [primary, primaryLight],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      );
+
+  /// Primary gradient colors (const aliases aligned with terracottaLinen).
+  static const Color primaryStart = Color(0xFF9A3412); // Deep terracotta
+  static const Color primaryEnd = Color(0xFFB45309); // Warm bronze amber
 
   static const LinearGradient primaryGradient = LinearGradient(
     colors: [primaryStart, primaryEnd],
@@ -19,23 +40,23 @@ class AppDesign {
     end: Alignment.bottomRight,
   );
 
-  /// Status colors
-  static const success = Color(0xFF10B981); // Emerald
-  static const warning = Color(0xFFF59E0B); // Amber
-  static const error = Color(0xFFEF4444); // Rose
-  static const info = Color(0xFF0EA5E9); // Sky
+  /// Status colors (aligned with terracottaLinen).
+  static const Color success = Color(0xFF15803D); // Forest green
+  static const Color warning = Color(0xFFB45309); // Warm amber
+  static const Color error = Color(0xFFB91C1C); // Deep crimson
+  static const Color info = Color(0xFF0F766E); // Deep teal
 
-  /// Neutral colors
-  static const neutral50 = Color(0xFFF8FAFC);
-  static const neutral100 = Color(0xFFF1F5F9);
-  static const neutral200 = Color(0xFFE2E8F0);
-  static const neutral300 = Color(0xFFCBD5E1);
-  static const neutral400 = Color(0xFF94A3B8);
-  static const neutral500 = Color(0xFF64748B);
-  static const neutral600 = Color(0xFF475569);
-  static const neutral700 = Color(0xFF334155);
-  static const neutral800 = Color(0xFF1E293B);
-  static const neutral900 = Color(0xFF0F172A);
+  /// Warm stone/linen neutral scale.
+  static const Color neutral50 = Color(0xFFFAF8F5);
+  static const Color neutral100 = Color(0xFFF5F1EB);
+  static const Color neutral200 = Color(0xFFE7E2DA);
+  static const Color neutral300 = Color(0xFFD6CFC4);
+  static const Color neutral400 = Color(0xFFA8A29E);
+  static const Color neutral500 = Color(0xFF78716C);
+  static const Color neutral600 = Color(0xFF57534E);
+  static const Color neutral700 = Color(0xFF44403C);
+  static const Color neutral800 = Color(0xFF292524);
+  static const Color neutral900 = Color(0xFF1C1917);
 
   // ==================== SPACING ====================
 
@@ -153,14 +174,14 @@ class AppDesign {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: const BorderSide(color: primaryStart, width: 2),
+        borderSide: BorderSide(color: primary, width: 2),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: const BorderSide(color: error),
+        borderSide: BorderSide(color: SargonThemeConfig.palette.error),
       ),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: surface,
     );
   }
 

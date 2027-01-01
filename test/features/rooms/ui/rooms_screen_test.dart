@@ -109,7 +109,7 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest());
 
       expect(find.text('101'), findsOneWidget);
-      expect(find.text('S'), findsOneWidget);
+      expect(find.text('Single'), findsOneWidget);
     });
 
     testWidgets('category filter chips are present and functional', (
@@ -143,7 +143,7 @@ void main() {
       expect(find.text('All Rooms (1)'), findsOneWidget);
 
       // Find Single chip
-      final singleChip = find.textContaining('Single');
+      final singleChip = find.text('Single (1)');
       expect(singleChip, findsOneWidget);
 
       // Tap the Single chip

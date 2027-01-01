@@ -82,6 +82,9 @@ Agents MUST automatically apply the matching skill **without waiting for the use
 | Reading PDF/DOCX/XLSX/CSV/HTML docs | `markitdown` |
 | Architecture / flow diagrams | `archify` |
 | Writing or refining prompts | `prompt-master` |
+| UI/UX polish, Flutter design intelligence, typography, color, layout | `ui-ux-pro-max`, `design`, `design-system`, `ui-styling`, `brand`, `banner-design`, `slides` |
+| Reference design systems / `DESIGN.md` tokens & visual inspiration (134 brands) | `awesome-design-md` (`.agents/skills/awesome-design-md/design-md/<brand>/DESIGN.md`) |
+| Spec/design/review/debug/refactor engineering workflows | `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `improve-codebase-architecture`, `implement`, `implement-spec`, `to-spec`, `to-tickets`, `triage`, `grill-me`, `grill-with-docs`, `tdd`, `pr`, `prototype`, `research`, `retro`, `wayfinder`, `wizard`, `handoff`, `writing-for-agents` |
 
 ---
 
@@ -123,6 +126,8 @@ Every time a real bug class is fixed, add a fast check in `scripts/harness/audit
 | **`ScreenGuideButton` overlap & icon fallback** | Offset floating guide button dynamically above FABs/bottom cart bars (`SafeArea`); use `CustomPaint` speaker fallback when icon font fails. | Visual mobile check (`main_layout.dart`) |
 | **`Created by null`** | Never interpolate nullable display names directly (e.g. `'Created by $x'`); fallback to `'Unknown'` / `'System'` and guard null. | `audit_gaps.py` (`'Created by $` check) |
 | **`/mock/images/` & `Image.file(` on Web** | Never commit hardcoded `/mock/images/` paths or call `Image.file(` in cross-platform/web code. | `audit_gaps.py` (`Image.file(`, `/mock/images/`) |
+| **Inline `Color _*StatusColor(...)` in screens** | Never place enum-to-color helpers inline in `*_screen.dart`; centralize them in `lib/theme/status_colors.dart`. | `audit_gaps.py` (inline status-color check) |
+| **Strict 400-line max per file** | Every edited/new Dart file must stay **≤ 400 lines**; split widgets/dialogs/helpers into sub-files instead of growing existing screens. | `audit_gaps.py` (`>400 lines` violation report) |
 
 ---
 

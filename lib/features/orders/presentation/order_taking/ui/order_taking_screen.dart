@@ -25,14 +25,25 @@ import '../widgets/order_guest_info.dart';
 import '../widgets/order_taking_fab.dart';
 import 'package:hotel_manager/features/auth/logic/auth_cubit.dart';
 import 'package:hotel_manager/features/auth/logic/auth_state.dart';
+import 'package:hotel_manager/features/staff_mgmt/logic/customer_cubit.dart';
 
 enum _DrinkFilter { drinks, alcohol, nonAlcoholic }
 
 class OrderTakingScreen extends StatefulWidget {
   final String? tableId;
   final String? roomId;
+  final String? initialCustomerId;
+  final String? initialGuestName;
+  final String? initialGuestPhone;
 
-  const OrderTakingScreen({super.key, this.tableId, this.roomId});
+  const OrderTakingScreen({
+    super.key,
+    this.tableId,
+    this.roomId,
+    this.initialCustomerId,
+    this.initialGuestName,
+    this.initialGuestPhone,
+  });
 
   static const String routeName = '/order';
 
@@ -69,12 +80,18 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     return BlocProvider(
       create: (context) {
         final authState = context.read<AuthCubit>().state;
-        return OrderTakingCubit(
+        final hotelId = authState is AuthVerified ? authState.hotelId : '';
+        final cubit = OrderTakingCubit(
           settingsRepository: context.read<SettingsRepository>(),
-          hotelId: authState is AuthVerified ? authState.hotelId : '',
+          hotelId: hotelId,
           initialTableId: widget.tableId,
           initialRoomId: widget.roomId,
         );
+        final prefilledCustomer = _resolveInitialCustomer(context, hotelId);
+        if (prefilledCustomer != null) {
+          cubit.updateCustomer(prefilledCustomer);
+        }
+        return cubit;
       },
       child: BlocBuilder<OrderTakingCubit, OrderTakingState>(
         builder: (context, state) {
@@ -83,6 +100,17 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
           return Scaffold(
             backgroundColor: AppDesign.neutral50,
             appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Back',
+                onPressed: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go(TableDashboardScreen.routeName);
+                  }
+                },
+              ),
               title: Text(AppStrings.t(lang, 'newOrder')),
               backgroundColor: Colors.white,
               elevation: 0,
@@ -123,6 +151,39 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
     );
   }
 
+  Customer? _resolveInitialCustomer(BuildContext context, String hotelId) {
+    final customerId = widget.initialCustomerId;
+    final guestName = widget.initialGuestName?.trim();
+    final guestPhone = widget.initialGuestPhone?.trim();
+    if (customerId == null &&
+        (guestName == null || guestName.isEmpty) &&
+        (guestPhone == null || guestPhone.isEmpty)) {
+      return null;
+    }
+    if (customerId != null && customerId.isNotEmpty) {
+      try {
+        final customerState = context.read<CustomerCubit>().state;
+        if (customerState is CustomerLoaded) {
+          for (final c in customerState.customers) {
+            if (!c.isDeleted && c.id == customerId) return c;
+          }
+        }
+      } catch (_) {
+        // CustomerCubit is optional when navigating directly or in tests.
+      }
+    }
+    if ((guestName != null && guestName.isNotEmpty) ||
+        (guestPhone != null && guestPhone.isNotEmpty)) {
+      return Customer(
+        id: customerId ?? '',
+        hotelId: hotelId,
+        name: guestName ?? '',
+        phone: guestPhone ?? '',
+      );
+    }
+    return null;
+  }
+
   Widget _buildHeader(OrderTakingCubit cubit, OrderTakingState state) {
     return BlocBuilder<TableCubit, TableState>(
       builder: (context, tableState) {
@@ -144,6 +205,10 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
                 guestName = booking?.guestName;
               }
             }
+            guestName ??=
+                (state.selectedCustomer?.name.trim().isNotEmpty ?? false)
+                    ? state.selectedCustomer!.name.trim()
+                    : null;
 
             return Column(
               children: [
@@ -555,7 +620,9 @@ class _OrderTakingScreenState extends State<OrderTakingScreen> {
       priority: OrderPriority.normal,
       guestName: guestName ?? state.selectedCustomer?.name,
       phone: state.selectedCustomer?.phone,
-      customerId: state.selectedCustomer?.id,
+      customerId: (state.selectedCustomer?.id.isNotEmpty ?? false)
+          ? state.selectedCustomer!.id
+          : null,
       roomId: roomId,
       bookingId: bookingId,
       paymentMethod: PaymentMethod.cash,

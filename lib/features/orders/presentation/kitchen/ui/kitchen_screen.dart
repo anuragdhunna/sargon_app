@@ -5,8 +5,10 @@ import 'package:hotel_manager/core/localization/app_language_cubit.dart';
 import 'package:hotel_manager/core/localization/app_strings.dart';
 import 'package:hotel_manager/core/models/models.dart';
 import 'package:hotel_manager/features/orders/logic/order_cubit.dart';
-import '../widgets/kds_ticket.dart';
+import '../widgets/kds_batch_recommendations.dart';
 import '../widgets/kds_legend.dart';
+import '../widgets/kds_summary_strip.dart';
+import '../widgets/kds_ticket.dart';
 
 class KitchenScreen extends StatefulWidget {
   const KitchenScreen({super.key});
@@ -19,6 +21,7 @@ class KitchenScreen extends StatefulWidget {
 
 class _KitchenScreenState extends State<KitchenScreen> {
   CourseType? _selectedCourse;
+  KdsStatus? _selectedStatus;
 
   static const _courseFilters = <(CourseType?, String)>[
     (null, 'all'),
@@ -32,129 +35,153 @@ class _KitchenScreenState extends State<KitchenScreen> {
   Widget build(BuildContext context) {
     final lang = AppStrings.langOf(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 700;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: AppDesign.neutral100,
       appBar: AppBar(
         title: Text(AppStrings.t(lang, 'kitchenTitle')),
-        backgroundColor: Colors.white,
+        backgroundColor: scheme.surface,
         elevation: 1,
         centerTitle: false,
         titleTextStyle: AppDesign.headlineSmall.copyWith(
-          color: AppDesign.neutral900,
+          color: scheme.onSurface,
           fontWeight: FontWeight.bold,
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.info_outline, color: AppDesign.neutral700),
+            icon: Icon(Icons.info_outline, color: scheme.onSurfaceVariant),
             onPressed: () => _showKdsInfo(context),
           ),
           if (!isNarrow) const KdsLegend(),
         ],
       ),
-      body: Column(
-        children: [
-          if (isNarrow)
-            Container(
-              width: double.infinity,
-              color: Colors.white,
-              padding: const EdgeInsets.only(bottom: 6),
-              child: const SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: KdsLegend(),
+      body: BlocBuilder<OrderCubit, OrderState>(
+        builder: (context, state) {
+          if (state is OrderError) {
+            return Center(child: Text('Error: ${state.message}'));
+          }
+          if (state is! OrderLoaded) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final baseActiveOrders = state.orders
+              .where(
+                (o) =>
+                    o.status != OrderStatus.cancelled &&
+                    o.status != OrderStatus.served,
+              )
+              .toList()
+            ..sort((a, b) {
+              if (a.priority != b.priority) {
+                return b.priority.index.compareTo(a.priority.index);
+              }
+              return a.timestamp.compareTo(b.timestamp);
+            });
+
+          final filteredOrders = baseActiveOrders
+              .where(
+                (o) =>
+                    (_selectedCourse == null ||
+                        o.items.any((i) => i.course == _selectedCourse)) &&
+                    (_selectedStatus == null ||
+                        KdsSummaryStrip.matchesFilter(o, _selectedStatus!)),
+              )
+              .toList();
+
+          return Column(
+            children: [
+              if (isNarrow)
+                Container(
+                  width: double.infinity,
+                  color: scheme.surface,
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: const SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: KdsLegend(),
+                  ),
+                ),
+              KdsSummaryStrip(
+                orders: baseActiveOrders,
+                selectedStatus: _selectedStatus,
+                onStatusChanged: (status) =>
+                    setState(() => _selectedStatus = status),
               ),
-            ),
-          _buildCourseFilterBar(lang),
-          Expanded(
-            child: BlocBuilder<OrderCubit, OrderState>(
-              builder: (context, state) {
-                if (state is OrderLoading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (state is OrderLoaded) {
-                  final activeOrders = state.orders
-                      .where(
-                        (o) =>
-                            o.status != OrderStatus.cancelled &&
-                            o.status != OrderStatus.served &&
-                            (_selectedCourse == null ||
-                                o.items.any((i) => i.course == _selectedCourse)),
-                      )
-                      .toList();
+              KdsBatchRecommendations(orders: baseActiveOrders),
+              _buildCourseFilterBar(lang),
+              Expanded(
+                child: filteredOrders.isEmpty
+                    ? _buildEmptyState(lang)
+                    : _buildTicketGrid(filteredOrders),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
-                  // Sort by priority (VIP/Rush first) then by oldest timestamp
-                  activeOrders.sort((a, b) {
-                    if (a.priority != b.priority) {
-                      return b.priority.index.compareTo(a.priority.index);
-                    }
-                    return a.timestamp.compareTo(b.timestamp);
-                  });
-
-                  if (activeOrders.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.restaurant,
-                            size: 64,
-                            color: AppDesign.neutral300,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            AppStrings.t(lang, 'noActiveTickets'),
-                            style: AppDesign.bodyLarge.copyWith(
-                              color: AppDesign.neutral600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (constraints.maxWidth < 700) {
-                        return ListView.separated(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: activeOrders.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final order = activeOrders[index];
-                            return SizedBox(
-                              height: _estimateTicketHeight(order),
-                              child: KdsTicket(order: order),
-                            );
-                          },
-                        );
-                      }
-
-                      final crossAxisCount = constraints.maxWidth > 1200 ? 3 : 2;
-                      return GridView.builder(
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 16,
-                          mainAxisExtent: 360,
-                        ),
-                        itemCount: activeOrders.length,
-                        itemBuilder: (context, index) {
-                          return KdsTicket(order: activeOrders[index]);
-                        },
-                      );
-                    },
-                  );
-                }
-                if (state is OrderError) {
-                  return Center(child: Text('Error: ${state.message}'));
-                }
-                return const Center(child: CircularProgressIndicator());
-              },
-            ),
+  Widget _buildEmptyState(AppLanguage lang) {
+    final hasFilter = _selectedCourse != null || _selectedStatus != null;
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.restaurant, size: 64, color: AppDesign.neutral300),
+          const SizedBox(height: 16),
+          Text(
+            AppStrings.t(lang, 'noActiveTickets'),
+            style: AppDesign.bodyLarge.copyWith(color: AppDesign.neutral600),
           ),
+          if (hasFilter) ...[
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _selectedCourse = null;
+                _selectedStatus = null;
+              }),
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: const Text('Clear filters'),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildTicketGrid(List<Order> activeOrders) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 700) {
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: activeOrders.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final order = activeOrders[index];
+              return SizedBox(
+                height: _estimateTicketHeight(order),
+                child: KdsTicket(order: order),
+              );
+            },
+          );
+        }
+
+        final crossAxisCount = constraints.maxWidth > 1200 ? 3 : 2;
+        return GridView.builder(
+          padding: const EdgeInsets.all(16),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            mainAxisExtent: 360,
+          ),
+          itemCount: activeOrders.length,
+          itemBuilder: (context, index) {
+            return KdsTicket(order: activeOrders[index]);
+          },
+        );
+      },
     );
   }
 

@@ -29,6 +29,7 @@ class OrderHistoryState extends Equatable {
     String? customerQuery,
     DateTime? startDate,
     DateTime? endDate,
+    bool clearDates = false,
     String? initialBookingId,
     List<Order>? filteredOrders,
   }) {
@@ -37,8 +38,8 @@ class OrderHistoryState extends Equatable {
       selectedStatus: selectedStatus ?? this.selectedStatus,
       selectedTableId: selectedTableId ?? this.selectedTableId,
       customerQuery: customerQuery ?? this.customerQuery,
-      startDate: startDate ?? this.startDate,
-      endDate: endDate ?? this.endDate,
+      startDate: clearDates ? null : (startDate ?? this.startDate),
+      endDate: clearDates ? null : (endDate ?? this.endDate),
       initialBookingId: initialBookingId ?? this.initialBookingId,
       filteredOrders: filteredOrders ?? this.filteredOrders,
     );

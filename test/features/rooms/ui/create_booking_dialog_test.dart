@@ -78,7 +78,7 @@ void main() {
       // Assert input fields
       expect(find.text('Primary Guest Name'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);
-      expect(find.text('ID Proof Number'), findsOneWidget);
+      expect(find.text('ID Proof Number *'), findsOneWidget);
       expect(find.text('Booking Total'), findsOneWidget);
 
       // Initial total for 1 night should be 2000

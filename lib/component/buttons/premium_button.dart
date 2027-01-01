@@ -1,14 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_manager/theme/app_design.dart';
+import 'package:hotel_manager/theme/sargon_theme_config.dart';
 
-/// Premium button component with loading states and variants
-///
-/// Features:
-/// - Primary, secondary, outline variants
-/// - Loading state with spinner
-/// - Icon support
-/// - Consistent styling
-/// - Disabled state
+/// Premium button component with loading states, variants, and press motion.
 class PremiumButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -65,139 +59,169 @@ class PremiumButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final bool isDisabled = onPressed == null || isLoading;
+    final Color textColor = _resolveTextColor(colorScheme, isDisabled);
+    final RoundedRectangleBorder shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(SargonThemeConfig.buttonRadius),
+    );
+    const EdgeInsetsGeometry padding = EdgeInsets.symmetric(
+      horizontal: AppDesign.space6,
+      vertical: AppDesign.space4,
+    );
 
-    Widget buttonChild = Row(
+    final Widget buttonChild = Row(
       mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
-      children: [
+      children: <Widget>[
         if (isLoading)
           SizedBox(
             width: 16,
             height: 16,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                _getTextColor(isDisabled),
-              ),
+              valueColor: AlwaysStoppedAnimation<Color>(textColor),
             ),
           )
         else if (icon != null)
-          Icon(icon, size: 20),
+          Icon(icon, size: 20, color: textColor),
         if (isLoading || icon != null) const SizedBox(width: AppDesign.space2),
         Text(
           isLoading ? 'Loading...' : label,
-          style: AppDesign.labelLarge.copyWith(
-            color: _getTextColor(isDisabled),
-          ),
+          style: AppDesign.labelLarge.copyWith(color: textColor),
         ),
       ],
     );
 
-    switch (variant) {
-      case ButtonVariant.primary:
-        return SizedBox(
-          width: isFullWidth ? double.infinity : null,
-          child: FilledButton(
-            onPressed: isDisabled ? null : onPressed,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppDesign.primaryStart,
-              disabledBackgroundColor: AppDesign.neutral300,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.space6,
-                vertical: AppDesign.space4,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDesign.radiusMd),
-              ),
-            ),
-            child: buttonChild,
+    final Widget button = switch (variant) {
+      ButtonVariant.primary => FilledButton(
+          onPressed: isDisabled ? null : onPressed,
+          style: _filledStyle(
+            colorScheme: colorScheme,
+            backgroundColor: colorScheme.primary,
+            foregroundColor: colorScheme.onPrimary,
+            focusColor: colorScheme.primary.withValues(alpha: 0.45),
+            padding: padding,
+            shape: shape,
           ),
-        );
+          child: buttonChild,
+        ),
+      ButtonVariant.secondary => FilledButton(
+          onPressed: isDisabled ? null : onPressed,
+          style: _filledStyle(
+            colorScheme: colorScheme,
+            backgroundColor: colorScheme.surfaceContainerHighest,
+            foregroundColor: colorScheme.onSurface,
+            focusColor: colorScheme.primary.withValues(alpha: 0.45),
+            padding: padding,
+            shape: shape,
+          ),
+          child: buttonChild,
+        ),
+      ButtonVariant.outline => OutlinedButton(
+          onPressed: isDisabled ? null : onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colorScheme.primary,
+            disabledForegroundColor:
+                colorScheme.onSurface.withValues(alpha: 0.38),
+            padding: padding,
+            shape: shape,
+          ).copyWith(
+            side: WidgetStateProperty.resolveWith<BorderSide>(
+              (Set<WidgetState> states) {
+                if (states.contains(WidgetState.disabled)) {
+                  return BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                    width: 1.2,
+                  );
+                }
+                if (states.contains(WidgetState.focused)) {
+                  return BorderSide(color: colorScheme.primary, width: 2.0);
+                }
+                return BorderSide(color: colorScheme.primary, width: 1.5);
+              },
+            ),
+            overlayColor: WidgetStateProperty.resolveWith<Color?>(
+              (Set<WidgetState> states) {
+                if (states.contains(WidgetState.focused)) {
+                  return colorScheme.primary.withValues(alpha: 0.12);
+                }
+                if (states.contains(WidgetState.hovered)) {
+                  return colorScheme.primary.withValues(alpha: 0.06);
+                }
+                return null;
+              },
+            ),
+          ),
+          child: buttonChild,
+        ),
+      ButtonVariant.danger => FilledButton(
+          onPressed: isDisabled ? null : onPressed,
+          style: _filledStyle(
+            colorScheme: colorScheme,
+            backgroundColor: colorScheme.error,
+            foregroundColor: colorScheme.onError,
+            focusColor: colorScheme.error.withValues(alpha: 0.5),
+            padding: padding,
+            shape: shape,
+          ),
+          child: buttonChild,
+        ),
+    };
 
-      case ButtonVariant.secondary:
-        return SizedBox(
-          width: isFullWidth ? double.infinity : null,
-          child: FilledButton(
-            onPressed: isDisabled ? null : onPressed,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppDesign.neutral100,
-              disabledBackgroundColor: AppDesign.neutral200,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.space6,
-                vertical: AppDesign.space4,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDesign.radiusMd),
-              ),
-            ),
-            child: buttonChild,
-          ),
-        );
+    final Widget sizedButton = SizedBox(
+      width: isFullWidth ? double.infinity : null,
+      child: button,
+    );
 
-      case ButtonVariant.outline:
-        return SizedBox(
-          width: isFullWidth ? double.infinity : null,
-          child: OutlinedButton(
-            onPressed: isDisabled ? null : onPressed,
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(
-                color: isDisabled
-                    ? AppDesign.neutral300
-                    : AppDesign.primaryStart,
-                width: 1.5,
-              ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.space6,
-                vertical: AppDesign.space4,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDesign.radiusMd),
-              ),
-            ),
-            child: buttonChild,
-          ),
-        );
-
-      case ButtonVariant.danger:
-        return SizedBox(
-          width: isFullWidth ? double.infinity : null,
-          child: FilledButton(
-            onPressed: isDisabled ? null : onPressed,
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade600,
-              disabledBackgroundColor: Colors.red.shade200,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.space6,
-                vertical: AppDesign.space4,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDesign.radiusMd),
-              ),
-            ),
-            child: buttonChild,
-          ),
-        );
+    if (isDisabled || !SargonThemeConfig.enableAnimations) {
+      return sizedButton;
     }
+
+    return SargonTapScale(
+      pressedScale: 0.97,
+      child: sizedButton,
+    );
   }
 
-  Color _getTextColor(bool isDisabled) {
+  ButtonStyle _filledStyle({
+    required ColorScheme colorScheme,
+    required Color backgroundColor,
+    required Color foregroundColor,
+    required Color focusColor,
+    required EdgeInsetsGeometry padding,
+    required RoundedRectangleBorder shape,
+  }) {
+    return FilledButton.styleFrom(
+      backgroundColor: backgroundColor,
+      foregroundColor: foregroundColor,
+      disabledBackgroundColor: colorScheme.onSurface.withValues(alpha: 0.12),
+      disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.38),
+      padding: padding,
+      shape: shape,
+    ).copyWith(
+      side: WidgetStateProperty.resolveWith<BorderSide?>(
+        (Set<WidgetState> states) {
+          if (states.contains(WidgetState.focused)) {
+            return BorderSide(color: focusColor, width: 2.0);
+          }
+          return null;
+        },
+      ),
+    );
+  }
+
+  Color _resolveTextColor(ColorScheme colorScheme, bool isDisabled) {
     if (isDisabled) {
-      return variant == ButtonVariant.primary
-          ? Colors.white.withOpacity(0.5)
-          : AppDesign.neutral400;
+      return colorScheme.onSurface.withValues(alpha: 0.38);
     }
 
-    switch (variant) {
-      case ButtonVariant.primary:
-        return Colors.white;
-      case ButtonVariant.secondary:
-        return AppDesign.neutral900;
-      case ButtonVariant.outline:
-        return AppDesign.primaryStart;
-      case ButtonVariant.danger:
-        return Colors.white;
-    }
+    return switch (variant) {
+      ButtonVariant.primary => colorScheme.onPrimary,
+      ButtonVariant.secondary => colorScheme.onSurface,
+      ButtonVariant.outline => colorScheme.primary,
+      ButtonVariant.danger => colorScheme.onError,
+    };
   }
 }
 

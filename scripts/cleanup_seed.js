@@ -50,6 +50,12 @@ const TENANT_SUBCOLLECTIONS = [
   'event_pos',
   'event_staff',
   'event_incidents',
+  'attendance',
+  'notifications',
+  'reservations',
+  'waitlist',
+  'cash_shifts',
+  'feedback',
 ];
 
 async function collectRefs(db) {

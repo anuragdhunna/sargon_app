@@ -10,26 +10,13 @@ import '../../../core/localization/app_language_cubit.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/models/models.dart';
 import '../../../theme/app_design.dart';
+import '../../../theme/status_colors.dart';
 import '../logic/table_cubit.dart';
 import '../logic/table_state.dart';
 import '../../orders/logic/order_cubit.dart';
 import '../../../component/buttons/premium_button.dart';
+import '../../../component/feedback/custom_snackbar.dart';
 import '../../checklists/ui/checklist_list_screen.dart';
-
-Color _tableStatusColor(TableStatus status) {
-  switch (status) {
-    case TableStatus.available:
-      return Colors.green;
-    case TableStatus.occupied:
-      return Colors.orange.shade700;
-    case TableStatus.billed:
-      return Colors.deepPurple;
-    case TableStatus.cleaning:
-      return Colors.blueGrey;
-    case TableStatus.reserved:
-      return Colors.indigo;
-  }
-}
 
 class TableDashboardScreen extends StatelessWidget {
   const TableDashboardScreen({super.key});
@@ -316,7 +303,7 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
             isSelected: _selectedFilter == TableStatus.available,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.available),
-            color: _tableStatusColor(TableStatus.available),
+            color: tableStatusColor(TableStatus.available),
           ),
           const SizedBox(width: 8),
           _FilterChip(
@@ -327,7 +314,7 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
             isSelected: _selectedFilter == TableStatus.occupied,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.occupied),
-            color: _tableStatusColor(TableStatus.occupied),
+            color: tableStatusColor(TableStatus.occupied),
           ),
           const SizedBox(width: 8),
           _FilterChip(
@@ -338,7 +325,7 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
             isSelected: _selectedFilter == TableStatus.billed,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.billed),
-            color: _tableStatusColor(TableStatus.billed),
+            color: tableStatusColor(TableStatus.billed),
           ),
           const SizedBox(width: 8),
           _FilterChip(
@@ -349,7 +336,7 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
             isSelected: _selectedFilter == TableStatus.cleaning,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.cleaning),
-            color: _tableStatusColor(TableStatus.cleaning),
+            color: tableStatusColor(TableStatus.cleaning),
           ),
           const SizedBox(width: 8),
           _FilterChip(
@@ -360,7 +347,7 @@ class _TableDashboardContentState extends State<_TableDashboardContent> {
             isSelected: _selectedFilter == TableStatus.reserved,
             onSelected: () =>
                 setState(() => _selectedFilter = TableStatus.reserved),
-            color: _tableStatusColor(TableStatus.reserved),
+            color: tableStatusColor(TableStatus.reserved),
           ),
         ],
       ),
@@ -481,12 +468,10 @@ class _TableTile extends StatelessWidget {
     }
   }
 
-  Color _getStatusColor() => _tableStatusColor(table.status);
-
   @override
   Widget build(BuildContext context) {
     final lang = AppStrings.langOf(context);
-    final statusColor = _getStatusColor();
+    final statusColor = tableStatusColor(table.status);
     final hasReady = _hasReadyOrder;
     final borderColor = hasReady ? Colors.green : statusColor.withOpacity(0.3);
     final duration = activeOrder != null
@@ -677,7 +662,7 @@ class _TableTile extends StatelessWidget {
                     Text(
                       table.status.displayName,
                       style: AppDesign.bodySmall.copyWith(
-                        color: _getStatusColor(),
+                        color: tableStatusColor(table.status),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -740,7 +725,23 @@ class _TableTile extends StatelessWidget {
                       Navigator.pop(sheetContext);
                       final orderCubit = context.read<OrderCubit>();
                       for (final order in readyOrders) {
-                        orderCubit.updateStatus(order.id, OrderStatus.served);
+                        final unservedItemIds = order.items
+                            .where(
+                              (i) =>
+                                  i.kdsStatus != KdsStatus.served &&
+                                  i.kdsStatus != KdsStatus.cancelled,
+                            )
+                            .map((i) => i.id)
+                            .toList();
+                        if (unservedItemIds.isNotEmpty) {
+                          orderCubit.batchUpdateItemKdsStatus(
+                            order.id,
+                            unservedItemIds,
+                            KdsStatus.served,
+                          );
+                        } else {
+                          orderCubit.updateStatus(order.id, OrderStatus.served);
+                        }
                       }
                     },
                   ),
@@ -749,7 +750,7 @@ class _TableTile extends StatelessWidget {
                     Icons.add_circle_outline,
                     color: AppDesign.primaryStart,
                   ),
-                  title: Text(AppStrings.t(lang, 'addRound')),
+                  title: const Text('Add Items / New Order'),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     context.go('${OrderTakingScreen.routeName}?tableId=${table.id}');
@@ -763,7 +764,9 @@ class _TableTile extends StatelessWidget {
                   title: Text(AppStrings.t(lang, 'viewOrders')),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    context.go(OrderHistoryScreen.routeName);
+                    context.go(
+                      '${OrderHistoryScreen.routeName}?tableId=${table.id}',
+                    );
                   },
                 ),
                 if (tableOrders.isNotEmpty)
@@ -786,7 +789,19 @@ class _TableTile extends StatelessWidget {
                         : 'Generate Bill',
                   ),
                   onTap: () {
+                    final hasActiveItems = tableOrders.any(
+                      (o) => o.items.any(
+                        (i) => i.kdsStatus != KdsStatus.cancelled,
+                      ),
+                    );
                     Navigator.pop(sheetContext);
+                    if (tableOrders.isEmpty || !hasActiveItems) {
+                      CustomSnackbar.showError(
+                        context,
+                        'Cannot generate bill — no items ordered for this table yet.',
+                      );
+                      return;
+                    }
                     final tableNum = Uri.encodeComponent(table.tableCode);
                     context.push(
                       '${BillingScreen.routeName}?tableId=${table.id}&tableNumber=$tableNum',

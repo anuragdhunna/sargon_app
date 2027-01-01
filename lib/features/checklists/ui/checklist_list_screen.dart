@@ -94,9 +94,10 @@ class _ChecklistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress =
-        checklist.items.where((i) => i.isCompleted).length /
-        checklist.items.length;
+    final completedCount = checklist.items.where((i) => i.isCompleted).length;
+    final progress = checklist.items.isEmpty
+        ? 0.0
+        : completedCount / checklist.items.length;
     final isCompleted = progress == 1.0;
 
     return AppCard(

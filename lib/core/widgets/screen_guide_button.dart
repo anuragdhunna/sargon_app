@@ -20,8 +20,9 @@ class ScreenGuideButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const background = Color(0xFF4F46E5);
-    const foreground = Colors.white;
+    final colorScheme = Theme.of(context).colorScheme;
+    final background = colorScheme.primary;
+    final foreground = colorScheme.onPrimary;
     const tooltipText = 'Screen Guide & Voice (HI/PA/EN)';
 
     return Semantics(
@@ -57,11 +58,11 @@ class ScreenGuideButton extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const _SpeakerIcon(color: foreground, size: 16),
+                        _SpeakerIcon(color: foreground, size: 16),
                         const SizedBox(width: 6),
                         Text(
                           label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: foreground,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,

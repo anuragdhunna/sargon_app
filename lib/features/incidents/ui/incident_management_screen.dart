@@ -30,6 +30,37 @@ class IncidentManagementScreen extends StatelessWidget {
       ),
       body: BlocBuilder<IncidentCubit, IncidentState>(
         builder: (context, state) {
+          if (state is IncidentError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(state.message, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () {
+                        final authState = context.read<AuthCubit>().state;
+                        if (authState is AuthVerified) {
+                          context.read<IncidentCubit>().loadIncidents(
+                            authState.hotelId,
+                          );
+                        }
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           if (state is IncidentLoaded) {
             if (state.incidents.isEmpty) {
               return const Center(

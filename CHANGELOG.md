@@ -2,6 +2,14 @@
 
 All notable changes to **Sargon App** are documented in this file.
 
+## [Unreleased] — 2027-01-01 (Go-Live Modules, Theme & Polish)
+
+- **Go-Live Modules** — Shipped Table Reservations & Waitlist (overlap checks, smart table fit, `No-Show` time guard), Food Costing & Menu Engineering (auto-computed dish cost, gross profit, food-cost %, menu matrix, search & live costing in menu form), Shift Start/Close & Daily Cash Reconciliation (2-step expected vs counted cash drawer flow), and QR-only Guest Feedback (public submit vs staff read-only inbox with `< 3` rating manager alerts).
+- **Theme & UI Consistency** — Unified `terracottaLinen` palette across the app (eliminating purple `#4F46E5` clash), redesigned compact room tiles with full category pills, and removed the inline `_getStatusColor()` wrapper in `table_dashboard_screen.dart` to call `tableStatusColor(table.status)` directly.
+- **CRM Auto-Upsert & Customer Pickers** — Added pre-populated existing Customer dropdowns in Reservations, Waitlist, and Rooms `CreateBookingDialog`; hid duplicate Name/Phone fields when an existing customer is selected.
+- **Shared Components** — Added `AppDateTimePicker` (mandatory empty date/time on reservations, no auto-fill), `ReasonPickerDialog` (mandatory reason chips for cancellations/exceptions), and `+91` phone normalization/validation in `AppPhoneField`.
+- **Verification & Live Deploy** — Updated `rooms_screen_test.dart` (94/94 tests green), ran `scenario_check.py --strict` and `quick_links.py`, and deployed web build to `https://sargon-25f65.web.app`.
+
 ## [Unreleased] — 2026-12-31 (Operational Exceptions — Batch 2)
 
 - **Scenario #7 (Item Modification) & #12 (Remake/Rework)** — `lib/features/orders/logic/order_cubit.dart`, `lib/features/orders/presentation/kitchen/widgets/kds_item_row.dart`: Added `OrderCubit.modifyOrderItemNotes()` (preserves original note with `[MODIFIED: ...]`, logs `ITEM_MODIFIED`) and `OrderCubit.remakeOrderItem()` (flags `[REMAKE_REQ: ...]`, queues ₹0 `fired` replacement item, logs `ITEM_REMAKE`). Added compact `PopupMenuButton` (`Modify Notes`, `Remake Item`, `Cancel Item`) on non-cancelled rows in `kds_item_row.dart`.

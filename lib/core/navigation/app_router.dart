@@ -197,14 +197,27 @@ GoRouter createRouter(AuthCubit authCubit) {
             builder: (context, state) {
               final tableId = state.uri.queryParameters['tableId'];
               final roomId = state.uri.queryParameters['roomId'];
-              return OrderTakingScreen(tableId: tableId, roomId: roomId);
+              final customerId = state.uri.queryParameters['customerId'];
+              final guestName = state.uri.queryParameters['guestName'];
+              final guestPhone = state.uri.queryParameters['guestPhone'];
+              return OrderTakingScreen(
+                tableId: tableId,
+                roomId: roomId,
+                initialCustomerId: customerId,
+                initialGuestName: guestName,
+                initialGuestPhone: guestPhone,
+              );
             },
           ),
           GoRoute(
             path: OrderHistoryScreen.routeName,
             builder: (context, state) {
               final bookingId = state.uri.queryParameters['bookingId'];
-              return OrderHistoryScreen(initialBookingId: bookingId);
+              final tableId = state.uri.queryParameters['tableId'];
+              return OrderHistoryScreen(
+                initialBookingId: bookingId,
+                initialTableId: tableId,
+              );
             },
           ),
           GoRoute(
@@ -219,7 +232,10 @@ GoRouter createRouter(AuthCubit authCubit) {
           ),
           GoRoute(
             path: RoomsScreen.routeName,
-            builder: (context, state) => const RoomsScreen(),
+            builder: (context, state) {
+              final customerId = state.uri.queryParameters['customerId'];
+              return RoomsScreen(initialCustomerId: customerId);
+            },
           ),
           GoRoute(
             path: BookingHistoryScreen.routeName,
@@ -314,7 +330,14 @@ GoRouter createRouter(AuthCubit authCubit) {
           ),
           GoRoute(
             path: '/reservations',
-            builder: (context, state) => const ReservationsScreen(),
+            builder: (context, state) {
+              final customerId = state.uri.queryParameters['customerId'];
+              final openNew = state.uri.queryParameters['openNew'] == 'true';
+              return ReservationsScreen(
+                initialCustomerId: customerId,
+                autoOpenNew: openNew,
+              );
+            },
           ),
           GoRoute(
             path: '/food-costing',
